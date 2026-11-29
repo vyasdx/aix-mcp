@@ -31,6 +31,7 @@ Demos and posts should use only the first column.
 | Performance history | Reads AIX's own built-in 5-minute recording; no agent to install. About 290 KB per host per day after conversion |
 | Skills | Six read-only skills; their commands checked on AIX 7.3 TL4. On first use they found two real issues on the lab LPAR: `/var` full (which had silently stopped performance recording) and time sync not configured |
 | Demo mode | `aix-mcp serve --demo` with synthetic hosts; no AIX needed |
+| Install | On PyPI (`pip install aix-mcp`, `uvx aix-mcp`) and listed in the official MCP registry as `io.github.vyasdx/aix-mcp`; a clean install runs the demo |
 
 ## 3. Designed, not yet proven (do not demo as working)
 
@@ -39,7 +40,6 @@ Demos and posts should use only the first column.
 | VIOS live collection | Parser and fixtures done; never run on a real VIOS (no VIOS access yet) |
 | PowerHA, Storage Scale, NIM checks | Skills give read-only commands from IBM documentation; not yet run on real clusters |
 | Scale to hundreds of hosts | Parallel pull (up to 64 at once) and file-based evidence are built for it; tested on 1 real LPAR plus synthetic data |
-| `pip install aix-mcp`, MCP registry | Release prepared; waiting for the first PyPI publish |
 | End-to-end with an AI client using the skills | Planned test |
 | Local or on-premises models | Should work (plain MCP); not yet tested |
 | RBAC instead of sudo | Not yet tested |
