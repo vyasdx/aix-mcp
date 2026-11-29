@@ -47,6 +47,11 @@ mkdir -p ~/.claude/skills && cp -r skills/aix-* ~/.claude/skills/
 claude mcp add aix -- uvx aix-mcp serve --demo     # synthetic hosts, no AIX needed
 ```
 
+`uvx` needs [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows:
+`winget install astral-sh.uv`). Without uv: `pip install aix-mcp`, then
+`claude mcp add aix -- aix-mcp serve --demo`. Start a new Claude Code session after adding the
+server so it connects.
+
 Then ask, for example:
 - "Morning check on the AIX estate."
 - "host-01 is slow today. What is going on?"

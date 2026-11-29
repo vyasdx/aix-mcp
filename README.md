@@ -123,6 +123,10 @@ aix-mcp collectors ./aixmcp            # copy the AIX-side scripts for step 1
 { "mcpServers": { "aix-demo": { "command": "uvx", "args": ["aix-mcp", "serve", "--demo"] } } }
 ```
 
+`uvx` comes with [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows:
+`winget install astral-sh.uv`; macOS/Linux: see the link). Without uv, `pip install aix-mcp` and
+use `"command": "aix-mcp"` instead.
+
 Then ask: *"Which disks are running on fewer paths than they should?"* or *"Was host-01 short of CPU?"*
 
 **1. Collect.** There are two ways.
