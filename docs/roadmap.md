@@ -29,5 +29,24 @@ Priorities follow user feedback. Open an issue to argue for a change.
 ## Transport and release
 
 - [ ] Streamable HTTP at `/mcp` with authentication, for shared deployments
-- [ ] PyPI release through trusted publishing, with attestations
+- [x] PyPI release through trusted publishing; listed in the official MCP registry
 - [ ] Signed collector bundle (checksum file and signature)
+
+## Fresh evidence when an incident starts
+
+Scheduled collection (for example storage every 15 min, performance nightly) cannot show a
+problem that began after the last run.
+
+- [x] Engineer refreshes one host: `aix-mcp collect <host>` (about 3 s), then asks again
+- [x] Skills compare the problem start time with `collected_at` and never call older evidence healthy
+- [ ] Alert-driven refresh: the monitoring alert starts an AAP job or webhook that runs
+      `aix-mcp collect <host>` (integration recipe, no server change)
+- [ ] `aix_request_refresh(host)`: the server writes a request to a queue folder; the collector
+      polls it (about every 30 s) and pulls only that host. Rate-limited per host and audited.
+      The server still holds no SSH key
+
+## Scale (0.2.1)
+
+- [ ] Collector writes a snapshot index; the server swaps it in atomically instead of rescanning
+      every file (1500-host benchmark: 25.6 s cold load, 0.78 s scan per call today)
+- [ ] One SSH session per host per run (fewer logins)

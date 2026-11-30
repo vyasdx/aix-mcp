@@ -68,3 +68,14 @@ def test_skills_reference_only_existing_skills():
         for f in d.rglob("*.md"):
             for ref in re.findall(r"\*\*(aix-[a-z-]+)\*\*", f.read_text(encoding="utf-8")):
                 assert ref in names, f"{f}: refers to unknown skill {ref}"
+
+
+EVIDENCE_SKILLS = ["aix-health-check", "aix-storage-paths", "aix-vios-check",
+                   "aix-performance-triage", "aix-filesystem-full"]
+
+
+@pytest.mark.parametrize("name", EVIDENCE_SKILLS)
+def test_freshness_rule(name):
+    """Evidence older than the problem must never be read as 'healthy'."""
+    text = (SKILLS / name / "SKILL.md").read_text(encoding="utf-8")
+    assert "collected_at" in text and "predates" in text and "aix-mcp collect <host>" in text

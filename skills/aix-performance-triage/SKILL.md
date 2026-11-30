@@ -10,7 +10,7 @@ description: Read-only AIX and PowerVM performance triage with aix-mcp's daily p
 Read-only. Never suggest `kill`, `renice`, `vmo -o`, `schedo -o`, `ioo -o`, `chdev`, `smtctl`
 with flags, DLPAR or HMC changes, or starting recorders (`nmon -f`, `topasrec`). See the
 never-run list in **aix-health-check**. Entitlement, VP, memory and weight changes are decided by
-L2 and done on the HMC under change control. State the history window and evidence age.
+L2 and done on the HMC under change control. State the history window and evidence age. If the problem started after `collected_at`, the evidence predates it: say so, never call it healthy, and ask for `aix-mcp collect <host>` (rule 4 in **aix-health-check**).
 **Do not call a memory leak or a sizing change from one day of data.**
 
 ## Terms to use correctly (SG24-7590, SG24-8062)

@@ -11,7 +11,7 @@ Read-only. Never suggest `rm`, `mv`, truncation, `compress`/`gzip`, `chfs` (any 
 `defragfs`, `fuser -k`, `kill`, or restarting an application as an L1 action. Cleanup follows
 an approved runbook for a **named** directory, done by its owner; extensions are L2 changes with
 approval. State `evidence_age_hours`: a filesystem can fill in minutes, so old evidence may be
-wrong in either direction.
+wrong in either direction. If the problem started after `collected_at`, the evidence predates it: say so, never call it healthy, and ask for `aix-mcp collect <host>` (rule 4 in **aix-health-check**).
 
 ## Step 1: how full, where, since when
 

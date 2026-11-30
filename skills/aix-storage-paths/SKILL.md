@@ -9,7 +9,7 @@ description: Read-only investigation of AIX disk multipath, MPIO path state and 
 
 Read-only. Never run or suggest `cfgmgr`, `chdev`, `chpath`, `rmpath`, `mkpath`, `rmdev`,
 `lsmpio -o` (it probes every path with I/O) or any other change; see the never-run list in
-**aix-health-check**. State `evidence_age_hours`. Missing checks mean *unknown*. Commands for a
+**aix-health-check**. State `evidence_age_hours`. If the problem started after `collected_at`, the evidence predates it: say so, never call it healthy, and ask for `aix-mcp collect <host>` (rule 4 in **aix-health-check**). Missing checks mean *unknown*. Commands for a
 human come only from [references/manual-checks.md](references/manual-checks.md).
 
 ## Step 1: get the facts

@@ -9,7 +9,7 @@ description: Read-only check of an IBM Virtual I/O Server (VIOS) and the client 
 
 Read-only. On a VIOS never suggest `chdev -dev`, `mkvdev`, `rmvdev`, `vfcmap`, `cfgdev`,
 `mirrorios`, `seastat -c`, backups, or `oem_setup_env` (it gives a root shell; L2 only). See the
-never-run list in **aix-health-check**. State `evidence_age_hours`. Commands for a human come
+never-run list in **aix-health-check**. State `evidence_age_hours`. If the problem started after `collected_at`, the evidence predates it: say so, never call it healthy, and ask for `aix-mcp collect <host>` (rule 4 in **aix-health-check**). Commands for a human come
 only from [references/vios-commands.md](references/vios-commands.md) and run as `padmin`.
 
 ## Step 1: is it a VIOS, and what does it serve?

@@ -21,7 +21,8 @@ optional `references/` files that the AI opens only when it needs them.
 1. Read-only. Use aix-mcp tools first. Never run, suggest or compose a state-changing command.
 2. Commands for a human come only from the skill's own lists, copied exactly. Items marked
    *(verify)* have not been confirmed on a lab system yet, and the AI must say so.
-3. Always state the evidence age. Missing data is "unknown", never "healthy".
+3. Always state the evidence age. Missing data is "unknown", never "healthy". Evidence collected
+   before the problem started "predates the problem": ask for a fresh pull of that host.
 4. Severity uses aix-mcp's scale (`info`, `low`, `medium`, `high`) plus **page now** for
    outage-class conditions.
 5. Escalate with evidence, using one hand-off format.
