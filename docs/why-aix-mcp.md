@@ -24,7 +24,7 @@ Demos and posts should use only the first column.
 
 | Area | Evidence |
 |---|---|
-| MCP server | 9 read-only tools with typed output; paging; audit log per call. 43 automated tests, CI on Python 3.10, 3.12, 3.13 |
+| MCP server | 9 read-only tools with typed output; paging; audit log per call. 48 automated tests, CI on Python 3.10, 3.12, 3.13 |
 | Storage collector | Runs on real AIX 7.3 TL4: about 2.5 s and 0.2 s CPU per run; 53 of 53 fixture tests (PowerPath, SDDPCM and VIOS fixtures); a hung NFS mount is timed out and reported, never waited on |
 | Live collection over SSH | On a real LPAR: first pull 5.2 s, incremental 3 s. Forced-command user, one exact sudo rule |
 | Security tests (real LPAR) | Refused: command injection, unknown verbs, path tricks, option smuggling, interactive shells, port forwarding, `sudo` to anything else, a PATH hijack under sudo |
