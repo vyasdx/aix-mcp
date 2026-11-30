@@ -79,10 +79,43 @@ def test_run_log_and_status(tmp_path):
 
     status = json.loads((tmp_path / "_status" / "status_latest.json").read_text())
     by = {h["host"]: h for h in status["hosts"]}
-    assert by["down.example"]["status"] == "red"
-    assert by["down.example"]["reasons"][0].startswith("collection failed")
-    assert by["host-01"]["status"] == "red"          # high finding: disk with no working path
-    text = (tmp_path / "_status" / "status_latest.txt").read_text()
-    assert text.startswith("AIX estate status") and "RED 2" in text
+    down, h1 = by["down.example"], by["host-01"]
+    # unreachable host: a collection problem, and its health is unknown (not healthy)
+    assert down["collection"]["status"] == "red"
+    assert down["collection"]["reasons"][0].startswith("collection failed")
+    assert down["health"]["status"] == "unknown"
+    # host-01 was collected but its data is old (fixture) and partial: collection red,
+    # health unknown with the last known high finding kept in the reasons
+    assert h1["collection"]["status"] == "red"
+    assert h1["health"]["status"] == "unknown" and h1["health"]["high"] == 1
+    col = (tmp_path / "_status" / "collection_latest.txt").read_text()
+    hea = (tmp_path / "_status" / "health_latest.txt").read_text()
+    assert col.startswith("Collection status") and "RED 2" in col
+    assert hea.startswith("Host health") and "UNKNOWN 2" in hea
     log = [json.loads(x) for x in (tmp_path / "_logs" / "status.jsonl").read_text().splitlines()]
-    assert log[-1]["red"] == 2 and "down.example" in log[-1]["red_hosts"]
+    assert log[-1]["collection"]["red"] == 2 and "down.example" in log[-1]["collection_red"]
+    assert set(log[-1]["health_unknown"]) == {"down.example", "host-01"}
+
+
+def test_views_are_independent():
+    """Collection problems never change health, and findings never change collection."""
+    from datetime import datetime, timezone
+
+    from aix_mcp.records import load_dir
+    from aix_mcp.status import compute
+    data = Path(__file__).parent / "data"
+    hosts = load_dir(data)
+    now = datetime.strptime(hosts["host-01"].collected_at, "%Y%m%dT%H%M%SZ").replace(
+        tzinfo=timezone.utc)
+    ok = {"x": {"host": "host-01", "last_status": "ok", "last_attempt": "t"}}
+    failed = {"x": {"host": "host-01", "last_status": "failed", "fails": 1,
+                    "last_attempt": "t", "last_error": "version: rc=124 timeout after 10s"}}
+    a = {r["host"]: r for r in compute(hosts, {}, ok, now=now)}["host-01"]
+    b = {r["host"]: r for r in compute(hosts, {}, failed, now=now)}["host-01"]
+    assert a["health"]["status"] == b["health"]["status"] == "red"   # same findings
+    assert b["collection"]["status"] == "red" and a["collection"]["status"] != "red"
+    assert "latest collection failed" in b["health"]["reasons"][-1]
+    # a fully collected host whose data shows a dead disk path: collection fine, health red
+    vios = {r["host"]: r for r in compute(hosts, {}, {}, now=now)}["vios-01"]
+    assert vios["collection"]["status"] in ("green", "amber")
+    assert vios["health"]["status"] == "amber"

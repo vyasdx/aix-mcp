@@ -11,9 +11,11 @@
   and the dispatcher kills `ls`, `cp` and `topasout` when they pass their time limit.
 - **Logs.** `_logs/collect.jsonl` records every run (who, from where, which hosts, what was
   stored, what failed); `_state/collect_state.json` keeps per-host history.
-- **Estate status.** `aix-mcp status` and the new `aix_estate_status` tool give one GREEN,
-  AMBER or RED line per host with the reasons; refreshed after every collection into
-  `_status/` and logged in `_logs/status.jsonl`.
+- **Two status views, kept separate.** Collection status (did we get good data: red, amber,
+  green) and host health (what the data says: red, amber, unknown, green), each with reasons.
+  `aix-mcp status --view`, and the new tools `aix_collection_status` and `aix_host_health`.
+  A host without fresh evidence has health `unknown`, never green. Refreshed after every
+  collection into `_status/` and logged in `_logs/status.jsonl`.
 - **Audit identity.** Every MCP audit line now carries the OS user (or `AIX_MCP_USER`),
   machine, process and the AI client name; `serve --audit-log` accepts `{user}` and
   `{machine}` so each person writes their own file on a central share.

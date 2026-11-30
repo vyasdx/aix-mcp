@@ -180,22 +180,42 @@ class HostStorage(Evidenced):
         description="Record lists by section name; layout in collectors/aix_storage_paths.ksh")
 
 
-class HostStatus(BaseModel):
+
+class CollectionStatus(BaseModel):
     host: str
-    status: Literal["green", "amber", "red"]
-    reasons: list[str] = Field(description="Why the host is red or amber, most serious first")
+    status: Literal["red", "amber", "green"] = Field(
+        description="Did we get good data? red: failed, backed off, no or stale evidence; "
+                    "amber: partial or checks did not answer; green: complete and fresh")
+    reasons: list[str] = Field(description="Why it is red or amber, most serious first")
     collected_at: str | None = Field(description="UTC time of the newest storage evidence")
     evidence_age_hours: float | None
     last_attempt: str | None = Field(description="Last `aix-mcp collect` attempt (UTC), if any")
     last_collection: str | None = Field(
         description="ok, partial, failed or None when not collected by `aix-mcp collect`")
+
+
+class CollectionPage(Page):
+    red: int = Field(description="Hosts red in the whole estate")
+    amber: int
+    green: int
+    items: list[CollectionStatus]
+
+
+class HostHealth(BaseModel):
+    host: str
+    status: Literal["red", "amber", "unknown", "green"] = Field(
+        description="What the data says. unknown: no or stale evidence, never read as healthy")
+    reasons: list[str]
+    collected_at: str | None
+    evidence_age_hours: float | None
     high: int
     medium: int
     low: int
 
 
-class StatusPage(Page):
-    green: int = Field(description="Hosts green in the whole estate")
+class HealthPage(Page):
+    red: int = Field(description="Hosts red in the whole estate")
     amber: int
-    red: int
-    items: list[HostStatus]
+    unknown: int
+    green: int
+    items: list[HostHealth]

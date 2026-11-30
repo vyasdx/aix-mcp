@@ -29,9 +29,11 @@ evidence, and to write a clean hand-off for L2. It never changes anything.
 
 ## Step 1: scope
 
-- Whole estate: call `aix_estate_status()` first. It lists red and amber hosts with the
-  reasons (collection failed, stale evidence, high or medium findings). Then, or for an
-  unknown host, call `aix_list_hosts`. Note each host's role (LPAR or VIOS),
+- Whole estate: call `aix_host_health()` (what the data says: red, amber, unknown, green)
+  and `aix_collection_status()` (did we get good data: failed, stale, partial). Report them
+  separately: a collection problem goes to the automation owner, a health problem to AIX
+  operations. A host with health `unknown` is never healthy. Then, or for an unknown host,
+  call `aix_list_hosts`. Note each host's role (LPAR or VIOS),
   AIX level, evidence age and check counts.
 - One host: call `aix_lpar_identity(host)` so the answer can be joined with HMC data
   (partition id and name, machine type-model and serial).

@@ -34,14 +34,17 @@ from mcp.types import ToolAnnotations
 from . import __version__
 from .findings import SEVERITY_ORDER, all_findings
 from .models import (
-    DiskPaths, Finding, FindingsPage, HostInfo, HostsPage, HostStatus, HostStorage,
-    LparIdentity, MissingCheck, MissingPage, PathsPage, PerfDaySummary, PerfFinding,
-    PerfFindingsPage, PerfPage, PerfRank, PerfRankMetric, PerfRankPage, Section, Severity,
-    StatusPage,
+    CollectionPage, CollectionStatus, DiskPaths, Finding, FindingsPage, HealthPage,
+    HostHealth, HostInfo, HostsPage, HostStorage, LparIdentity, MissingCheck, MissingPage,
+    PathsPage, PerfDaySummary, PerfFinding, PerfFindingsPage, PerfPage, PerfRank,
+    PerfRankMetric, PerfRankPage, Section, Severity,
 )
 from .perf import parse_nmon_file, perf_findings, summarise
 from .records import Collection, load_dir, to_dict
-from .status import DEFAULT_STALE_HOURS, compute as status_compute, load_state, summary
+from .status import DEFAULT_STALE_HOURS, load_state
+from .status import compute as status_compute
+from .status import counts as status_counts
+from .status import view as status_view
 
 INSTRUCTIONS = """\
 Read-only view of AIX LPARs and VIOS partitions, built from collector evidence.
@@ -53,8 +56,9 @@ command); never treat missing data as healthy. Join with HMC-level tools on
 machine_type_model + machine_serial + partition_id (aix_lpar_identity).
 Performance history (aix_perf_*) comes from the AIX daily recording at 5-minute
 intervals: aix_perf_top ranks the estate, aix_perf_summary covers one host.
-aix_estate_status gives one green/amber/red line per host, red first: start there
-for a morning check or a management summary.
+Two separate status views, red first: aix_collection_status (did we get good data
+from each host?) and aix_host_health (what does the data say?). A host whose
+health is unknown has no fresh evidence: never call it healthy.
 """
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
@@ -451,30 +455,51 @@ def build_server(evidence_dir: str | Path, audit_log_path: str | None = None,
                          len(per_host))
         return run(ctx, "aix_perf_findings", args, go)
 
-    @mcp.tool(annotations=READ_ONLY)
-    def aix_estate_status(ctx: Context, status: Literal["red", "amber", "green"] | None = None,
-                          host: str | None = None, limit: int = DEFAULT_LIMIT,
-                          cursor: str | None = None) -> StatusPage:
-        """One green/amber/red line per host, red first, with the reasons.
-        RED: could not be collected (unreachable, timed out), no or stale evidence, or a
-        high finding. AMBER: collected, but medium findings, a partial collection or
-        checks that did not answer. GREEN: collected, fresh, nothing at medium or above.
-        Filter with status (e.g. "red") or host. Counts cover the whole estate."""
+    def status_rows():
+        perf = {h: days[-1] for h, days in ev.perf_days(None, 1).items() if days}
+        return status_compute(ev.hosts(), perf, load_state(ev.directory), stale_hours)
+
+    def status_page(which, model, page, tool, status, host, limit, cursor):
         args = {"status": status, "host": host, "limit": limit}
 
         def go():
-            hosts = ev.hosts()
-            perf = {h: days[-1] for h, days in ev.perf_days(None, 1).items() if days}
-            rows = status_compute(hosts, perf, load_state(ev.directory), stale_hours)
-            counts = summary(rows)
-            sel = [r for r in rows if (status is None or r["status"] == status)
+            rows = status_rows()
+            sel = [r for r in status_view(rows, which)
+                   if (status is None or r[which]["status"] == status)
                    and (host is None or r["host"] == host)]
             if host and not sel:
-                raise ValueError(f"no status for host {host!r}; call aix_estate_status without host")
-            items = [HostStatus(**r) for r in sel]
-            return paged(StatusPage, items, "aix_estate_status", args, limit, cursor, len(rows),
-                         **counts)
-        return run(ctx, "aix_estate_status", args, go)
+                raise ValueError(f"no status for host {host!r}; call {tool} without host")
+            items = [model(host=r["host"], collected_at=r["collected_at"],
+                           evidence_age_hours=r["evidence_age_hours"], **r[which]) for r in sel]
+            return paged(page, items, tool, args, limit, cursor, len(rows),
+                         **status_counts(rows, which))
+        return go
+
+    @mcp.tool(annotations=READ_ONLY)
+    def aix_collection_status(ctx: Context, status: Literal["red", "amber", "green"] | None = None,
+                              host: str | None = None, limit: int = DEFAULT_LIMIT,
+                              cursor: str | None = None) -> CollectionPage:
+        """Did we get good data from each host? One line per host, red first.
+        RED: last collection failed (unreachable, timed out), backed off, no or stale
+        evidence. AMBER: partial collection or checks that did not answer. GREEN:
+        complete and fresh. This is about the data pipeline, not the host's health:
+        use aix_host_health for that. Counts cover the whole estate."""
+        return run(ctx, "aix_collection_status", {"status": status, "host": host, "limit": limit},
+                   status_page("collection", CollectionStatus, CollectionPage,
+                               "aix_collection_status", status, host, limit, cursor))
+
+    @mcp.tool(annotations=READ_ONLY)
+    def aix_host_health(ctx: Context,
+                        status: Literal["red", "amber", "unknown", "green"] | None = None,
+                        host: str | None = None, limit: int = DEFAULT_LIMIT,
+                        cursor: str | None = None) -> HealthPage:
+        """What does the evidence say about each host? One line per host, red first.
+        RED: high findings (e.g. a disk with no working path). AMBER: medium findings.
+        UNKNOWN: no or stale evidence, so health cannot be judged (never call it
+        healthy). GREEN: nothing at medium or above. Counts cover the whole estate."""
+        return run(ctx, "aix_host_health", {"status": status, "host": host, "limit": limit},
+                   status_page("health", HostHealth, HealthPage, "aix_host_health",
+                               status, host, limit, cursor))
 
     @mcp.resource("aix-mcp://about")
     def about() -> str:

@@ -123,21 +123,28 @@ Everything is kept in the evidence directory, so a central share holds the whole
 |---|---|---|
 | `_logs/collect.jsonl` | `aix-mcp collect` | One `collect_run` line per run (who ran it as `user@machine`, when, options, counts) and one `collect_host` line per host (status, files stored, errors, why it stopped) |
 | `_state/collect_state.json` | `aix-mcp collect` | Per host: last attempt, last success, consecutive failures, last error (used for back-off) |
-| `_status/status_latest.txt` and `.json` | `aix-mcp collect`, `aix-mcp status --write` | GREEN, AMBER or RED per host with the reasons |
-| `_logs/status.jsonl` | the same | One line per status refresh: counts and the red and amber hosts, so the history is kept |
+| `_status/collection_latest.txt` | `aix-mcp collect`, `aix-mcp status --write` | Collection status per host with the reasons |
+| `_status/health_latest.txt` | the same | Host health per host with the reasons |
+| `_status/status_latest.json` | the same | Both views, machine-readable |
+| `_logs/status.jsonl` | the same | One line per refresh: counts for both views, the red hosts of each and the unknown-health hosts, so the history is kept |
 | audit log | `aix-mcp serve --audit-log` | One line per MCP tool call: who (OS user, machine, process), which AI client, which tool and arguments, rows returned, errors, time, trace id |
 | syslog on each host | dispatcher | `aixmcp-dispatch` lines: peer address, request, result, seconds |
 
-Status rules (`aix-mcp status DIR`, and the `aix_estate_status` MCP tool):
+Two separate views, never merged (`aix-mcp status DIR --view collection|health|both`, and
+the MCP tools `aix_collection_status` and `aix_host_health`):
 
-* **RED**: the last collection failed (unreachable, timed out, refused), there is no storage
-  evidence, the evidence is older than `--stale-hours` (default 24), or there is a finding at
-  `--red-severity` (default `high`, for example a disk with no working path).
-* **AMBER**: collected, but with medium findings, a partial collection, or checks that did not
-  answer.
-* **GREEN**: collected, fresh, and nothing at medium or above.
+| | Collection status: did we get good data? | Host health: what does the data say? |
+|---|---|---|
+| Owner | Automation / tooling (SSH, keys, scheduler, network) | AIX operations |
+| RED | Last collection failed (unreachable, timed out, refused), backed off, no storage evidence, or evidence older than `--stale-hours` (default 24) | A finding at `--red-severity` (default `high`, e.g. a disk with no working path) |
+| AMBER | Partial collection, or checks that did not answer | Medium findings |
+| GREEN | Complete and fresh | Nothing at medium or above |
+| UNKNOWN | | No storage evidence, or older than the stale limit: health cannot be judged. The last known findings are still listed |
 
-`aix-mcp status` exits 0 (all green), 1 (amber) or 2 (red), so a monitoring tool can run it.
+Health is judged from the newest good evidence. If the latest collection failed but the
+evidence is still inside the limit, the health reasons say how old the picture is.
+`aix-mcp status` exits 0 (all green), 1 (amber or unknown) or 2 (red), so a monitoring tool
+can run it.
 For the audit log on a shared server, give each person their own file:
 `aix-mcp serve --audit-log /central/logs/aix-mcp/audit/{user}.jsonl`.
 

@@ -53,10 +53,12 @@ def main(argv: list[str] | None = None) -> int:
     co.add_argument("--perf-days", type=int, default=7, help="days of performance history (0: none)")
     co.add_argument("--no-storage", action="store_true")
 
-    st = sub.add_parser("status", help="green/amber/red status of every host")
+    st = sub.add_parser("status", help="collection status and host health of every host")
     st.add_argument("directory", nargs="?")
     st.add_argument("--demo", action="store_true", help="use the bundled synthetic evidence")
     st.add_argument("--json", action="store_true", help="JSON instead of text")
+    st.add_argument("--view", choices=["collection", "health", "both"], default="both",
+                    help="collection: did we get good data; health: what the data says")
     st.add_argument("--stale-hours", type=float, default=24.0, help="older evidence is red (0: off)")
     st.add_argument("--red-severity", choices=["high", "medium", "none"], default="high",
                     help="findings at or above this make a host red (none: never)")
@@ -92,9 +94,10 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"         {e}")
             if r.get("stopped"):
                 print(f"         {r['stopped']}")
-        status_txt = Path(a.evidence_dir) / "_status" / "status_latest.txt"
-        if status_txt.is_file():
-            print(status_txt.read_text(encoding="utf-8").splitlines()[0])
+        for which in ("collection", "health"):
+            txt = Path(a.evidence_dir) / "_status" / f"{which}_latest.txt"
+            if txt.is_file():
+                print(txt.read_text(encoding="utf-8").splitlines()[0])
         return 0 if all(r["status"] == "ok" for r in results) else 1
     elif a.cmd == "status":
         from pathlib import Path
@@ -108,13 +111,14 @@ def main(argv: list[str] | None = None) -> int:
             rows = write_status(directory, stale, a.red_severity)
         else:
             rows = build(directory, stale, a.red_severity)
+        views = ["collection", "health"] if a.view == "both" else [a.view]
         if a.json:
             json.dump(rows, sys.stdout, indent=2)
             print()
         else:
-            print(format_text(rows), end="")
-        worst = {r["status"] for r in rows}
-        return 2 if "red" in worst else 1 if "amber" in worst else 0
+            print("\n".join(format_text(rows, v) for v in views), end="")
+        worst = {r[v]["status"] for r in rows for v in views}
+        return 2 if "red" in worst else 1 if worst & {"amber", "unknown"} else 0
     elif a.cmd == "parse":
         json.dump(to_dict(parse_file(a.file)), sys.stdout, indent=2)
         print()

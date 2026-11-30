@@ -15,7 +15,7 @@ DATA = Path(__file__).parent / "data"
 TRACE = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 TOOLS = {"aix_list_hosts", "aix_lpar_identity", "aix_findings", "aix_path_health",
          "aix_missing_checks", "aix_host_storage", "aix_perf_summary", "aix_perf_top",
-         "aix_perf_findings", "aix_estate_status"}
+         "aix_perf_findings", "aix_collection_status", "aix_host_health"}
 
 
 def _sc(result):
@@ -101,16 +101,19 @@ async def test_tools_over_stdio(tmp_path):
             assert (await s.call_tool("aix_perf_summary", {"host": "vios-01"})).isError
             assert (await s.call_tool("aix_perf_top", {"metric": "nonsense"})).isError
 
-            # green/amber/red: the test evidence is days old, so both hosts are red
-            est = _sc(await s.call_tool("aix_estate_status", {}))
-            assert (est["red"], est["amber"], est["green"]) == (2, 0, 0)
-            h1 = est["items"][0]
-            assert h1["host"] == "host-01" and h1["status"] == "red" and h1["high"] == 1
-            assert any("path_not_enabled hdisk1" in r for r in h1["reasons"])
-            assert any("old (limit 24 h)" in r for r in h1["reasons"])
-            one = _sc(await s.call_tool("aix_estate_status", {"host": "vios-01"}))
-            assert one["total"] == 1 and one["red"] == 2
-            assert _sc(await s.call_tool("aix_estate_status", {"status": "green"}))["total"] == 0
+            # two separate views. The test evidence is days old: collection is red (stale)
+            # and health is unknown, never green; the last known findings are still listed.
+            col = _sc(await s.call_tool("aix_collection_status", {}))
+            assert (col["red"], col["amber"], col["green"]) == (2, 0, 0)
+            assert all(any("old (limit 24 h)" in r for r in i["reasons"]) for i in col["items"])
+            hh = _sc(await s.call_tool("aix_host_health", {}))
+            assert (hh["red"], hh["amber"], hh["unknown"], hh["green"]) == (0, 0, 2, 0)
+            h1 = next(i for i in hh["items"] if i["host"] == "host-01")
+            assert h1["high"] == 1 and h1["reasons"][0].endswith("health cannot be judged")
+            assert any("(last known) 1 high: path_not_enabled hdisk1" in r for r in h1["reasons"])
+            one = _sc(await s.call_tool("aix_host_health", {"host": "vios-01"}))
+            assert one["total"] == 1 and one["unknown"] == 2
+            assert _sc(await s.call_tool("aix_host_health", {"status": "green"}))["total"] == 0
 
             assert (await s.call_tool("aix_lpar_identity", {"host": "../etc"})).isError
             assert (await s.call_tool("aix_findings", {"limit": 5000})).isError
