@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Hung and slow hosts.** `aix-mcp collect` stops asking a host after its first timeout or
+  SSH failure, has a total time budget per host (`--host-budget`, 300 s), backs off hosts that
+  keep failing (10 min doubling to 4 h; a single-host run never backs off), takes a lock so
+  scheduled runs never overlap, and writes evidence files atomically.
+- **Absolute paths and timeouts on the host.** Collector 0.3 and dispatcher 0.3 call every
+  query command by its absolute path, check it exists first (missing means NA, not an error),
+  and the dispatcher kills `ls`, `cp` and `topasout` when they pass their time limit.
+- **Logs.** `_logs/collect.jsonl` records every run (who, from where, which hosts, what was
+  stored, what failed); `_state/collect_state.json` keeps per-host history.
+- **Estate status.** `aix-mcp status` and the new `aix_estate_status` tool give one GREEN,
+  AMBER or RED line per host with the reasons; refreshed after every collection into
+  `_status/` and logged in `_logs/status.jsonl`.
+- **Audit identity.** Every MCP audit line now carries the OS user (or `AIX_MCP_USER`),
+  machine, process and the AI client name; `serve --audit-log` accepts `{user}` and
+  `{machine}` so each person writes their own file on a central share.
+- Skills: evidence collected before the problem started "predates the problem" and is never
+  read as healthy.
 - Six read-only skills (Agent Skills format) in `skills/`: `aix-health-check`,
   `aix-storage-paths`, `aix-vios-check`, `aix-performance-triage`, `aix-filesystem-full`,
   `aix-cluster-checks`. They guide L1/L2 checks and correlation with the aix-mcp tools, give

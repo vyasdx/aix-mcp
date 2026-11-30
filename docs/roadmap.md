@@ -6,7 +6,7 @@ Priorities follow user feedback. Open an issue to argue for a change.
 
 - [x] Storage, multipath, FC and VIOS mapping collector, with watchdog and budget
 - [x] Synthetic fixture tests for VIOS, PowerPath and SDDPCM
-- [x] MCP server over stdio with six read-only tools
+- [x] MCP server over stdio with six read-only tools (ten in 0.2.1)
 - [x] Typed output schemas, paging cursors, evidence age and a per-call audit log with `traceparent`
 - [ ] First external testers on AIX 7.2 and 7.3 and on VIOS 3.1 and 4.1
 
@@ -50,3 +50,12 @@ problem that began after the last run.
 - [ ] Collector writes a snapshot index; the server swaps it in atomically instead of rescanning
       every file (1500-host benchmark: 25.6 s cold load, 0.78 s scan per call today)
 - [ ] One SSH session per host per run (fewer logins)
+
+## Operations (0.2.1)
+
+- [x] Fail-fast, per-host budget, back-off and run lock in `aix-mcp collect`
+- [x] Absolute command paths, existence checks and dispatcher timeouts on the host
+- [x] Collection log, per-host state, GREEN/AMBER/RED status (`aix-mcp status`, `aix_estate_status`)
+- [x] Audit lines carry user, machine and AI client
+- [ ] Accepted-exceptions list (for example a read-only install-image filesystem that is always full)
+- [ ] `collection_failed` as a finding in `aix_findings`, not only in the status

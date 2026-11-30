@@ -20,6 +20,9 @@
 #     possible, abandoned (never waited on) and recorded as MISSING, with the command to
 #     run by hand. A whole-run time budget stops new checks when it is used up.
 #   - Runs at low priority (renice 19).
+#   - Every query command is run by its absolute path, looked up once at start in the
+#     standard AIX (or vendor) locations listed in BIN below; PATH is never searched for
+#     them. A command that is not installed is recorded as NA ("not installed"), not run.
 #
 # Usage: aix_storage_paths.ksh [-o dir] [-t secs] [-b secs] [-q] [-v] [-k]
 #   -o dir   output directory (default /tmp/aixmcp_storage)
@@ -38,15 +41,56 @@
 # The .kh file holds host names, WWPNs and LUN ids. Keep it on the management tier;
 # pseudonymise it before it leaves the site.
 
-VERSION=0.2
+VERSION=0.3
 # The AIXMCP_* test hooks are for fixture tests only. They are ignored when the script was
 # elevated (sudo, or RBAC with a different effective uid): a hook must never steer PATH
 # for a root process. The caller's PATH is never inherited either.
 if [[ -n $SUDO_USER || $(/usr/bin/id -ru) != $(/usr/bin/id -u) ]]; then
     unset AIXMCP_TEST_BIN AIXMCP_IOSCLI AIXMCP_EXPORTS AIXMCP_SELFTEST_HANG
 fi
-PATH=${AIXMCP_TEST_BIN:+$AIXMCP_TEST_BIN:}/usr/bin:/usr/sbin:/etc:/usr/ios/cli:/usr/lpp/EMC/Symmetrix/bin:/usr/DynamicLinkManager/bin
+# Text utilities (awk, sed, head, tr, date ...) all live in /usr/bin on AIX; PATH is pinned
+# to the system directories only. Query commands do not use PATH at all (BIN below).
+PATH=${AIXMCP_TEST_BIN:+$AIXMCP_TEST_BIN:}/usr/bin:/usr/sbin
 export PATH LANG=C LC_ALL=C
+
+# Absolute path of every query command. resolve NAME CANDIDATE...: the first executable
+# candidate wins (checked on AIX 7.3 TL4: lsmpio and manage_disk_drivers are in /usr/bin).
+# Vendor paths (PowerPath, SDDPCM, HDLM, DMP) are their documented install locations (verify).
+typeset -A BIN
+function resolve {
+    typeset name=$1 c
+    shift
+    if [[ -n $AIXMCP_TEST_BIN && -x $AIXMCP_TEST_BIN/$name ]]; then
+        BIN[$name]=$AIXMCP_TEST_BIN/$name; return 0
+    fi
+    for c in "$@"; do
+        if [[ -x $c && ! -d $c ]]; then BIN[$name]=$c; return 0; fi
+    done
+    return 1
+}
+resolve hostname            /usr/bin/hostname
+resolve oslevel             /usr/bin/oslevel
+resolve uname               /usr/bin/uname
+resolve lsattr              /usr/sbin/lsattr
+resolve lsdev               /usr/sbin/lsdev
+resolve lspv                /usr/sbin/lspv
+resolve lspath              /usr/sbin/lspath
+resolve lsmpio              /usr/bin/lsmpio /usr/sbin/lsmpio
+resolve lscfg               /usr/sbin/lscfg
+resolve bootinfo            /usr/sbin/bootinfo
+resolve fcstat              /usr/sbin/fcstat
+resolve mount               /usr/sbin/mount
+resolve df                  /usr/bin/df
+resolve exportfs            /usr/sbin/exportfs
+resolve cat                 /usr/bin/cat
+resolve lslpp               /usr/bin/lslpp
+resolve manage_disk_drivers /usr/bin/manage_disk_drivers /usr/sbin/manage_disk_drivers
+resolve lssrc               /usr/bin/lssrc
+resolve ps                  /usr/bin/ps
+resolve powermt             /usr/sbin/powermt /usr/lpp/EMC/Symmetrix/bin/powermt
+resolve pcmpath             /usr/sbin/pcmpath
+resolve dlnkmgr             /usr/DynamicLinkManager/bin/dlnkmgr /usr/sbin/dlnkmgr
+resolve vxdmpadm            /usr/sbin/vxdmpadm /opt/VRTS/bin/vxdmpadm
 
 OUTDIR=/tmp/aixmcp_storage
 TMO=10
@@ -70,7 +114,7 @@ done
 
 typeset -F3 SECONDS
 START=$SECONDS
-HOST=$(hostname 2>/dev/null)
+HOST=$(${BIN[hostname]:-/usr/bin/hostname} 2>/dev/null)
 HOST=${HOST%%.*}
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 BASE=$OUTDIR/${HOST}_storage_$STAMP
@@ -97,7 +141,7 @@ function rec {   # rec TYPE field...   one record line; '|' inside a field becom
 
 function killtree {   # killtree PID SIGNAL : signal a process and all its descendants
     typeset p=$1 sig=$2 kids k
-    kids=$(ps -e -o pid= -o ppid= 2>/dev/null | awk -v pp="$p" '$2==pp {print $1}')
+    kids=$(${BIN[ps]:-/usr/bin/ps} -e -o pid= -o ppid= 2>/dev/null | awk -v pp="$p" '$2==pp {print $1}')
     for k in $kids; do killtree "$k" "$sig"; done
     kill -"$sig" "$p" 2>/dev/null
 }
@@ -106,7 +150,7 @@ function killtree {   # killtree PID SIGNAL : signal a process and all its desce
 function run {
     typeset id=$1 tmo=$2
     shift 2
-    typeset cmd="$*" first=${1##*/}
+    typeset cmd="$*" first=${1##*/} exe=$1
     typeset out=$RAW/$id.out err=$RAW/$id.err
     typeset -F3 t0 el left
     (( NCHK += 1 ))
@@ -114,6 +158,15 @@ function run {
         rec C "$id" REFUSED 0 - "command not in allowlist" "$cmd"
         return 2
     fi
+    if [[ $exe != */* ]] && ! typeset -f "$exe" >/dev/null; then
+        exe=${BIN[$first]}                      # query command: absolute path only
+    fi
+    if [[ -z $exe ]] || { [[ $exe == */* ]] && [[ ! -x $exe ]]; }; then
+        (( NNA += 1 ))
+        rec C "$id" NA 0 - "$first not installed (looked in its standard paths)" "$cmd"
+        return 2
+    fi
+    shift
     (( left = BUDGET - (SECONDS - START) ))
     if (( left <= 0 )); then
         (( NMISS += 1 )); MISSING_LIST="$MISSING_LIST$id|budget|$cmd\n"
@@ -122,7 +175,7 @@ function run {
     fi
     (( tmo > left )) && tmo=$left
     t0=$SECONDS
-    "$@" >"$out" 2>"$err" </dev/null &
+    "$exe" "$@" >"$out" 2>"$err" </dev/null &
     typeset pid=$! d=0.005
     while kill -0 "$pid" 2>/dev/null; do
         if (( SECONDS - t0 >= tmo )); then
@@ -171,6 +224,10 @@ rec H oslevel "$(head -1 $RAW/oslevel.out 2>/dev/null)"
 rec H lpar "$(cat $RAW/uname.out 2>/dev/null)"
 rec H model_serial "$(tr '\n' ' ' < $RAW/sys0.out 2>/dev/null)"
 rec H options "timeout=$TMO budget=$BUDGET quick=$QUICK"
+nf=""; for c in hostname oslevel uname lsattr lsdev lspv lspath lsmpio lscfg bootinfo fcstat mount df lslpp lssrc; do
+    [[ -n ${BIN[$c]} ]] || nf="$nf $c"
+done
+rec H commands_not_found "${nf# }"
 
 # ---------------------------------------------------------------- mounts (kernel table only)
 # Local filesystems get df. Remote client mounts are listed and never touched.
@@ -254,7 +311,7 @@ rec H nfs_server "$NFS_SERVER exports=$NEXPORT"
 run disks 10 lsdev -Cc disk -F "name:status:location:description"
 run lspv 10 lspv
 run lspath "$TMO" lspath -F "name:parent:connection:path_status:status"
-if whence -q lsmpio; then
+if [[ -n ${BIN[lsmpio]} ]]; then
     run lsmpio "$TMO" lsmpio
     run lsmpio_ar "$TMO" lsmpio -ar
 else
@@ -266,7 +323,7 @@ DISKS=$(awk -F: '{print $1}' $RAW/disks.out 2>/dev/null)
 NDISK=$(print -r -- "$DISKS" | grep -c .)
 
 # all attributes of every disk in one pass (ODM read; scaled timeout)
-function dattr { typeset d; for d in $DISKS; do print "### $d"; lsattr -El "$d" -F "attribute value" 2>&1; done; }
+function dattr { typeset d; for d in $DISKS; do print "### $d"; ${BIN[lsattr]} -El "$d" -F "attribute value" 2>&1; done; }
 ALLOW="$ALLOW dattr "
 run disk_attrs $(( TMO + NDISK / 5 )) dattr
 
@@ -293,10 +350,10 @@ fi
 # third-party multipath drivers: detect, then query only what is present
 MP_DRIVERS=""
 has_pp=0; has_sdd=0; has_hdlm=0; has_dmp=0
-whence -q powermt  && has_pp=1
-whence -q pcmpath  && has_sdd=1
-whence -q dlnkmgr  && has_hdlm=1
-whence -q vxdmpadm && has_dmp=1
+[[ -n ${BIN[powermt]} ]]  && has_pp=1
+[[ -n ${BIN[pcmpath]} ]]  && has_sdd=1
+[[ -n ${BIN[dlnkmgr]} ]]  && has_hdlm=1
+[[ -n ${BIN[vxdmpadm]} ]] && has_dmp=1
 if (( has_pp )); then
     MP_DRIVERS="$MP_DRIVERS PowerPath"
     run powermt 30 powermt display dev=all
@@ -409,9 +466,9 @@ FCS=$(awk -F: '$1 ~ /^fcs[0-9]+$/ {print $1}' $RAW/adapters.out 2>/dev/null)
 function aattr {
     typeset a c
     for a in $FCS; do
-        print "### $a"; lscfg -vl "$a" 2>&1 | grep -i "network address"
-        c=$(lsdev -p "$a" -F name 2>/dev/null | grep '^fscsi' | head -1)
-        [[ -n $c ]] && { print "#fscsi $c"; lsattr -El "$c" -F "attribute value" 2>&1 | egrep '^(fc_err_recov|dyntrk|attach) '; }
+        print "### $a"; ${BIN[lscfg]} -vl "$a" 2>&1 | grep -i "network address"
+        c=$(${BIN[lsdev]} -p "$a" -F name 2>/dev/null | grep '^fscsi' | head -1)
+        [[ -n $c ]] && { print "#fscsi $c"; ${BIN[lsattr]} -El "$c" -F "attribute value" 2>&1 | egrep '^(fc_err_recov|dyntrk|attach) '; }
     done
 }
 ALLOW="$ALLOW aattr "

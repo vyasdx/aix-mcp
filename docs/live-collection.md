@@ -83,11 +83,63 @@ The command:
 * uses the system OpenSSH with `BatchMode=yes` and `StrictHostKeyChecking=yes`. Host keys must
   already be in `known_hosts` (or in the file you pass with `--known-hosts`); nothing is
   trusted on first use.
-* runs at most `--parallel` hosts at a time, with `--timeout` seconds per request.
+* runs at most `--parallel` hosts at a time.
 * fetches only days it doesn't already have, plus today, which is still growing.
 * writes `<evidence>/<host>/<host>_storage_<UTC>.kh`, `<evidence>/<host>/perf/<host>_<YYMMDD>.nmon.csv`
-  and a run report, `<evidence>/last_collect.json`.
-* exits 1 if any host had an error. Failed requests are listed, never hidden.
+  and a run report, `<evidence>/last_collect.json`. Files are written to a temporary name and
+  renamed, so the MCP server never reads half a file.
+* exits 0 when every host is `ok`, 1 otherwise, and 3 when another run holds the lock.
+  Failed requests are listed, never hidden.
+
+### Slow, hung or struggling hosts
+
+A host that is thrashing on paging space, or has a hung NFS mount, must never stall the
+collection or be pushed harder. Every layer has its own limit:
+
+| Where | Limit | Default | What happens |
+|---|---|---|---|
+| Management server, connect | `--connect-timeout` | 10 s | TCP connect and SSH handshake; then the host is marked failed |
+| Management server, idle link | SSH keep-alive | 15 s × 3 | A session that stops answering is closed |
+| Management server, per request | `--timeout` | 180 s | The request is killed and recorded as `timeout` |
+| Management server, per host | `--host-budget` | 300 s | No new request starts once the budget is used |
+| Management server, fail-fast | always | | After the first timeout or SSH failure the host gets no further requests in that run |
+| Management server, back-off | `--no-backoff` to turn off | 10 min, doubling to 4 h | A host that failed is skipped until its retry time. A single-host run (`aix-mcp collect host-07`) never backs off |
+| Management server, overlap | lock file | | A multi-host run will not start while another is running (stale after 2 h) |
+| Host, dispatcher | per command | list 20 s, copy 30 s, `topasout` 120 s | The command and its children are killed; the request fails with `timeout` |
+| Host, storage collector | `-t`, `-b` | 10 s per check, 120 s per run | A slow check is killed, abandoned and recorded as MISSING with the command to run by hand |
+
+On the host, every query command is called by its **absolute path**, found once at start in
+its standard location (for example `/usr/sbin/lspath`, `/usr/bin/lsmpio`). PATH is never
+searched for them, and a command that is not installed is recorded as NA ("not installed")
+instead of being run. The storage `.kh` file lists any base commands it could not find
+(`H|commands_not_found|`). The collector never runs `df`, `ls`, `stat` or `find` inside a
+remote (NFS, CIFS, autofs) mount, and runs at the lowest priority (`renice 19`).
+
+### Logs and the estate status
+
+Everything is kept in the evidence directory, so a central share holds the whole record:
+
+| File | Written by | Contents |
+|---|---|---|
+| `_logs/collect.jsonl` | `aix-mcp collect` | One `collect_run` line per run (who ran it as `user@machine`, when, options, counts) and one `collect_host` line per host (status, files stored, errors, why it stopped) |
+| `_state/collect_state.json` | `aix-mcp collect` | Per host: last attempt, last success, consecutive failures, last error (used for back-off) |
+| `_status/status_latest.txt` and `.json` | `aix-mcp collect`, `aix-mcp status --write` | GREEN, AMBER or RED per host with the reasons |
+| `_logs/status.jsonl` | the same | One line per status refresh: counts and the red and amber hosts, so the history is kept |
+| audit log | `aix-mcp serve --audit-log` | One line per MCP tool call: who (OS user, machine, process), which AI client, which tool and arguments, rows returned, errors, time, trace id |
+| syslog on each host | dispatcher | `aixmcp-dispatch` lines: peer address, request, result, seconds |
+
+Status rules (`aix-mcp status DIR`, and the `aix_estate_status` MCP tool):
+
+* **RED**: the last collection failed (unreachable, timed out, refused), there is no storage
+  evidence, the evidence is older than `--stale-hours` (default 24), or there is a finding at
+  `--red-severity` (default `high`, for example a disk with no working path).
+* **AMBER**: collected, but with medium findings, a partial collection, or checks that did not
+  answer.
+* **GREEN**: collected, fresh, and nothing at medium or above.
+
+`aix-mcp status` exits 0 (all green), 1 (amber) or 2 (red), so a monitoring tool can run it.
+For the audit log on a shared server, give each person their own file:
+`aix-mcp serve --audit-log /central/logs/aix-mcp/audit/{user}.jsonl`.
 
 Measured on an AIX 7.3 TL4 LPAR on PowerVS:
 
@@ -97,6 +149,9 @@ Measured on an AIX 7.3 TL4 LPAR on PowerVS:
 | Next pass (incremental) | 3 s |
 | `storage quick` on the host | 0.7 s |
 | One day of history | about 290 KB of CSV, converted by `topasout` in 0.02 s |
+| Storage collector 0.3 (absolute paths), on the host | 1.6 s elapsed, 0.2 s CPU; 30 checks OK, 3 NA, none missing |
+| Full pass with collector and dispatcher 0.3 (storage plus 2 days) | 4.0 s |
+| Dispatcher timeout on a hung command (limit 3 s) | killed after 4 s, nothing left running |
 
 ## Security checks done on the lab LPAR
 

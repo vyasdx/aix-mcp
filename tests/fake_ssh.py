@@ -2,12 +2,17 @@
 from tests/data. The verb is the last argument; the target is the one before it."""
 
 import sys
+import time
 from pathlib import Path
 
 DATA = Path(__file__).parent / "data"
 target, verb = sys.argv[-2].split("@", 1)[1], sys.argv[-1]
 out = sys.stdout.buffer
 
+if target == "hang.example":          # e.g. thrashing on paging space: login never answers
+    time.sleep(60)
+if target == "slowstore.example" and verb.startswith("storage"):   # login works, storage hangs
+    time.sleep(60)
 if target == "down.example":
     sys.stderr.write("ssh: connect to host down.example port 22: Connection timed out\n")
     sys.exit(255)

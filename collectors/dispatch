@@ -16,24 +16,66 @@
 #   perf list          list the local daily performance recordings: YYMMDD|bytes
 #   perf day YYMMDD    one day's recording as nmon-format CSV (topasout -a); no root needed
 #
-# Every request is logged to syslog (user.info, tag aixmcp-dispatch) with the peer address.
+# Every request is logged to syslog (user.info, tag aixmcp-dispatch) with the peer address,
+# the result and the seconds it took.
+#
+# Safety on a slow or struggling host: every command is called by its absolute path, is
+# checked to exist first, and (except the root collector, which has its own per-check
+# watchdog and 120 s run budget) runs under a timeout here; on timeout it is killed and the
+# request fails with "timeout", so the management server never waits on a hung command.
 
 set -o noglob
-export PATH=/usr/bin:/usr/sbin:/etc LANG=C LC_ALL=C
+export PATH=/usr/bin:/usr/sbin LANG=C LC_ALL=C
 unset ENV AIXMCP_TEST_BIN AIXMCP_IOSCLI AIXMCP_EXPORTS AIXMCP_SELFTEST_HANG
 umask 077
 
-VERSION=0.2
+VERSION=0.3
 BASE=/opt/aixmcp
 COLLECTOR=$BASE/libexec/aix_storage_paths.ksh
 STORE=/var/aixmcp/storage          # root-owned, created by the installer
 PERFDIR=/var/perf/daily            # AIX persistent local recording (topasrec, inittab xmdaily)
 PRIV=sudo                          # how the collector gets root: sudo (one exact rule)
 
+# absolute paths (checked on AIX 7.3 TL4; /usr/bin/sudo is the AIX Toolbox link)
+LOGGER=/usr/bin/logger HOSTNAME_CMD=/usr/bin/hostname SED=/usr/bin/sed HEAD=/usr/bin/head
+LS=/usr/bin/ls AWK=/usr/bin/awk SORT=/usr/bin/sort GREP=/usr/bin/grep RM=/usr/bin/rm
+MKDIR=/usr/bin/mkdir CP=/usr/bin/cp CAT=/usr/bin/cat TOPASOUT=/usr/bin/topasout PS=/usr/bin/ps
+SUDO=/usr/bin/sudo
+[[ -x $SUDO ]] || SUDO=/opt/freeware/bin/sudo
+T_LIST=20                          # seconds: list the recordings
+T_CONVERT=120                      # seconds: convert one day with topasout
+T_COPY=30                          # seconds: copy one day's recording
+typeset -F3 SECONDS
+T0=$SECONDS
+
 req=${SSH_ORIGINAL_COMMAND:-}
 peer=${SSH_CLIENT%% *}
 
-function audit { logger -p user.info -t aixmcp-dispatch -- "peer=${peer:-local} request=\"$1\" result=$2" 2>/dev/null; }
+function audit {
+    typeset -F1 el=$(( SECONDS - T0 ))
+    $LOGGER -p user.info -t aixmcp-dispatch -- "peer=${peer:-local} request=\"$1\" result=$2 secs=$el" 2>/dev/null
+}
+function need { [[ -x $1 ]] || refuse "required command $1 is not installed"; }
+
+# limit SECS CMD ARGS...: run with a time limit; kill it (and its children) when it is up.
+# Returns the command's status, or 124 on timeout.
+function limit {
+    typeset secs=$1 pid kids k
+    shift
+    "$@" &
+    pid=$!
+    typeset -F3 t0=$SECONDS
+    while kill -0 $pid 2>/dev/null; do
+        if (( SECONDS - t0 >= secs )); then
+            kids=$($PS -e -o pid= -o ppid= 2>/dev/null | $AWK -v pp=$pid '$2==pp {print $1}')
+            kill -TERM $kids $pid 2>/dev/null; sleep 1; kill -KILL $kids $pid 2>/dev/null
+            wait $pid 2>/dev/null
+            return 124
+        fi
+        sleep 0.2
+    done
+    wait $pid
+}
 function refuse { print -u2 -- "aixmcp-dispatch: $1"; audit "$req" refused; exit 2; }
 
 # Short, lower-case letters, digits and single spaces only. No quoting, no globbing, no options.
@@ -42,39 +84,50 @@ function refuse { print -u2 -- "aixmcp-dispatch: $1"; audit "$req" refused; exit
 case $req in
 version)
     print -- "dispatch $VERSION"
-    h=$(hostname 2>/dev/null); print -- "host ${h%%.*}"
-    print -- "collector $(sed -n 's/^VERSION=//p' $COLLECTOR 2>/dev/null | head -1)"
+    h=$($HOSTNAME_CMD 2>/dev/null); print -- "host ${h%%.*}"
+    print -- "collector $($SED -n 's/^VERSION=//p' $COLLECTOR 2>/dev/null | $HEAD -1)"
     audit "$req" ok
     ;;
 storage|"storage quick")
     q=""
     [[ $req == "storage quick" ]] && q="-q"
     [[ -x $COLLECTOR ]] || refuse "collector not installed"
-    # exact argument order matters: it must match the sudo rule written by the installer
-    sudo -n $COLLECTOR -k $q -o $STORE
+    need $SUDO
+    # exact argument order matters: it must match the sudo rule written by the installer.
+    # No timeout here: the collector runs as root (this user cannot kill it) and bounds
+    # itself with a per-check watchdog and a 120 s run budget.
+    $SUDO -n $COLLECTOR -k $q -o $STORE
     rc=$?
     audit "$req" "rc=$rc"
     exit $rc
     ;;
 "perf list")
-    ls -l $PERFDIR 2>/dev/null | awk '$NF ~ /_[0-9][0-9][0-9][0-9][0-9][0-9]\.topas$/ {
-        n=$NF; d=substr(n, length(n)-11, 6); print d "|" $5 }' | sort
+    limit $T_LIST $LS -l $PERFDIR > $HOME/.aixmcp_list.$$ 2>/dev/null
+    rc=$?
+    if (( rc == 124 )); then $RM -f $HOME/.aixmcp_list.$$; refuse "timeout listing $PERFDIR"; fi
+    $AWK '$NF ~ /_[0-9][0-9][0-9][0-9][0-9][0-9]\.topas$/ {
+        n=$NF; d=substr(n, length(n)-11, 6); print d "|" $5 }' $HOME/.aixmcp_list.$$ | $SORT
+    $RM -f $HOME/.aixmcp_list.$$
     audit "$req" ok
     ;;
 "perf day "[0-9][0-9][0-9][0-9][0-9][0-9])
     d=${req##* }
-    f=$(ls -1 $PERFDIR 2>/dev/null | grep "_$d\.topas\$" | head -1)
+    need $TOPASOUT
+    f=$($LS -1 $PERFDIR 2>/dev/null | $GREP "_$d\.topas\$" | $HEAD -1)
     [[ -n $f ]] || refuse "no recording for $d"
     tmp=$HOME/.aixmcp_perf.$$
-    rm -rf "$tmp"; mkdir -m 700 "$tmp" || refuse "cannot create work directory"
-    trap 'rm -rf "$tmp"' EXIT
+    $RM -rf "$tmp"; $MKDIR -m 700 "$tmp" || refuse "cannot create work directory"
+    trap '$RM -rf "$tmp"' EXIT
     # topasout writes <input>.csv next to its input, so convert a private copy
-    if cp "$PERFDIR/$f" "$tmp/day.topas" && topasout -a "$tmp/day.topas" >/dev/null 2>&1 \
-        && [[ -s $tmp/day.topas.csv ]]; then
-        cat "$tmp/day.topas.csv"
+    limit $T_COPY $CP "$PERFDIR/$f" "$tmp/day.topas" || refuse "could not copy $f (rc=$?)"
+    limit $T_CONVERT $TOPASOUT -a "$tmp/day.topas" >/dev/null 2>&1
+    rc=$?
+    (( rc == 124 )) && refuse "timeout: topasout did not finish in ${T_CONVERT}s"
+    if (( rc == 0 )) && [[ -s $tmp/day.topas.csv ]]; then
+        $CAT "$tmp/day.topas.csv"
         audit "$req" ok
     else
-        refuse "topasout could not convert $f"
+        refuse "topasout could not convert $f (rc=$rc)"
     fi
     ;;
 *)

@@ -15,7 +15,7 @@ DATA = Path(__file__).parent / "data"
 TRACE = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 TOOLS = {"aix_list_hosts", "aix_lpar_identity", "aix_findings", "aix_path_health",
          "aix_missing_checks", "aix_host_storage", "aix_perf_summary", "aix_perf_top",
-         "aix_perf_findings"}
+         "aix_perf_findings", "aix_estate_status"}
 
 
 def _sc(result):
@@ -26,8 +26,9 @@ def _sc(result):
 
 @pytest.mark.anyio
 async def test_tools_over_stdio(tmp_path):
-    audit = tmp_path / "audit.jsonl"
-    env = dict(os.environ, AIX_MCP_AUDIT_LOG=str(audit))
+    audit = tmp_path / "logs" / "tester.jsonl"
+    env = dict(os.environ, AIX_MCP_AUDIT_LOG=str(tmp_path / "logs" / "{user}.jsonl"),
+               AIX_MCP_USER="tester")
     params = StdioServerParameters(command=sys.executable,
                                    args=["-m", "aix_mcp", "serve", "--evidence-dir", str(DATA)],
                                    env=env)
@@ -100,6 +101,17 @@ async def test_tools_over_stdio(tmp_path):
             assert (await s.call_tool("aix_perf_summary", {"host": "vios-01"})).isError
             assert (await s.call_tool("aix_perf_top", {"metric": "nonsense"})).isError
 
+            # green/amber/red: the test evidence is days old, so both hosts are red
+            est = _sc(await s.call_tool("aix_estate_status", {}))
+            assert (est["red"], est["amber"], est["green"]) == (2, 0, 0)
+            h1 = est["items"][0]
+            assert h1["host"] == "host-01" and h1["status"] == "red" and h1["high"] == 1
+            assert any("path_not_enabled hdisk1" in r for r in h1["reasons"])
+            assert any("old (limit 24 h)" in r for r in h1["reasons"])
+            one = _sc(await s.call_tool("aix_estate_status", {"host": "vios-01"}))
+            assert one["total"] == 1 and one["red"] == 2
+            assert _sc(await s.call_tool("aix_estate_status", {"status": "green"}))["total"] == 0
+
             assert (await s.call_tool("aix_lpar_identity", {"host": "../etc"})).isError
             assert (await s.call_tool("aix_findings", {"limit": 5000})).isError
             assert (await s.call_tool("aix_findings", {"min_severity": "urgent"})).isError
@@ -109,6 +121,9 @@ async def test_tools_over_stdio(tmp_path):
     traced = [x for x in lines if x["traceparent"] == TRACE]
     assert len(traced) == 1 and traced[0]["tool"] == "aix_findings"
     assert any(x["error"] for x in lines if x["tool"] == "aix_lpar_identity")
+    # who asked: OS user (overridable), machine, process and the AI client from the handshake
+    assert all(x["user"] == "tester" and x["machine"] and x["pid"] for x in lines)
+    assert all(x["client"] for x in lines)
 
 
 @pytest.fixture

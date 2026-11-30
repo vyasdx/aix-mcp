@@ -15,16 +15,18 @@ Design rules (see docs/design.md):
 from __future__ import annotations
 
 import base64
+import getpass
 import hashlib
 import json
 import logging
 import os
 import re
+import socket
 import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ToolAnnotations
@@ -32,12 +34,14 @@ from mcp.types import ToolAnnotations
 from . import __version__
 from .findings import SEVERITY_ORDER, all_findings
 from .models import (
-    DiskPaths, Finding, FindingsPage, HostInfo, HostsPage, HostStorage, LparIdentity,
-    MissingCheck, MissingPage, PathsPage, PerfDaySummary, PerfFinding, PerfFindingsPage,
-    PerfPage, PerfRank, PerfRankMetric, PerfRankPage, Section, Severity,
+    DiskPaths, Finding, FindingsPage, HostInfo, HostsPage, HostStatus, HostStorage,
+    LparIdentity, MissingCheck, MissingPage, PathsPage, PerfDaySummary, PerfFinding,
+    PerfFindingsPage, PerfPage, PerfRank, PerfRankMetric, PerfRankPage, Section, Severity,
+    StatusPage,
 )
 from .perf import parse_nmon_file, perf_findings, summarise
 from .records import Collection, load_dir, to_dict
+from .status import DEFAULT_STALE_HOURS, compute as status_compute, load_state, summary
 
 INSTRUCTIONS = """\
 Read-only view of AIX LPARs and VIOS partitions, built from collector evidence.
@@ -49,6 +53,8 @@ command); never treat missing data as healthy. Join with HMC-level tools on
 machine_type_model + machine_serial + partition_id (aix_lpar_identity).
 Performance history (aix_perf_*) comes from the AIX daily recording at 5-minute
 intervals: aix_perf_top ranks the estate, aix_perf_summary covers one host.
+aix_estate_status gives one green/amber/red line per host, red first: start there
+for a morning check or a management summary.
 """
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
@@ -61,17 +67,41 @@ _TRACEPARENT_RE = re.compile(r"^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2
 audit_log = logging.getLogger("aix_mcp.audit")
 
 
-def _setup_audit() -> None:
+def _whoami() -> tuple[str, str]:
+    """OS user running this server and the machine it runs on. AIX_MCP_USER overrides the
+    user (for a wrapper that has already authenticated the person, e.g. a jump host)."""
+    user = os.environ.get("AIX_MCP_USER")
+    if not user:
+        try:
+            user = getpass.getuser()
+        except Exception:
+            user = "unknown"
+    return re.sub(r"[^A-Za-z0-9._@-]", "_", user)[:64], socket.gethostname()
+
+
+USER, MACHINE = _whoami()
+
+
+def audit_path(template: str | None) -> Path | None:
+    """AIX_MCP_AUDIT_LOG may contain {user} and {machine}, e.g. a central share
+    /logs/aix-mcp/audit/{user}.jsonl, so each person writes their own file."""
+    if not template:
+        return None
+    return Path(template.replace("{user}", USER).replace("{machine}", MACHINE))
+
+
+def _setup_audit(path: str | None = None) -> None:
     if audit_log.handlers:
         return
     audit_log.setLevel(logging.INFO)
     audit_log.propagate = False
     # stdio servers must keep stdout for the protocol: audit goes to stderr and,
-    # if AIX_MCP_AUDIT_LOG is set, to that file as JSON lines.
+    # if a log path is given (or AIX_MCP_AUDIT_LOG is set), to that file as JSON lines.
     audit_log.addHandler(logging.StreamHandler(sys.stderr))
-    path = os.environ.get("AIX_MCP_AUDIT_LOG")
-    if path:
-        audit_log.addHandler(logging.FileHandler(path, encoding="utf-8"))
+    p = audit_path(path or os.environ.get("AIX_MCP_AUDIT_LOG"))
+    if p:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        audit_log.addHandler(logging.FileHandler(p, encoding="utf-8"))
 
 
 def _age_hours(collected_at: str) -> float | None:
@@ -192,11 +222,24 @@ def _traceparent(ctx: Context | None) -> str | None:
     return tp if isinstance(tp, str) and _TRACEPARENT_RE.match(tp) else "invalid"
 
 
+def _client(ctx: Context | None) -> str | None:
+    """AI client name/version from the MCP handshake (e.g. 'claude-code 2.1')."""
+    try:
+        info = ctx.session.client_params.clientInfo  # type: ignore[union-attr]
+        return f"{info.name} {info.version}"[:80]
+    except Exception:
+        return None
+
+
 def _audit(ctx: Context | None, tool: str, args: dict[str, Any], t0: float,
            returned: int | None = None, error: str | None = None) -> None:
     audit_log.info(json.dumps({
         "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "event": "tool_call",
+        "user": USER,
+        "machine": MACHINE,
+        "pid": os.getpid(),
+        "client": _client(ctx),
         "tool": tool,
         "args": {k: v for k, v in args.items() if v is not None},
         "traceparent": _traceparent(ctx),
@@ -206,9 +249,12 @@ def _audit(ctx: Context | None, tool: str, args: dict[str, Any], t0: float,
     }, default=str))
 
 
-def build_server(evidence_dir: str | Path) -> FastMCP:
-    _setup_audit()
+def build_server(evidence_dir: str | Path, audit_log_path: str | None = None,
+                 stale_hours: float | None = None) -> FastMCP:
+    _setup_audit(audit_log_path)
     ev = Evidence(evidence_dir)
+    if stale_hours is None:
+        stale_hours = float(os.environ.get("AIX_MCP_STALE_HOURS", DEFAULT_STALE_HOURS))
     mcp = FastMCP("aix-mcp", instructions=INSTRUCTIONS)
 
     def run(ctx: Context | None, tool: str, args: dict[str, Any], fn):
@@ -405,6 +451,31 @@ def build_server(evidence_dir: str | Path) -> FastMCP:
                          len(per_host))
         return run(ctx, "aix_perf_findings", args, go)
 
+    @mcp.tool(annotations=READ_ONLY)
+    def aix_estate_status(ctx: Context, status: Literal["red", "amber", "green"] | None = None,
+                          host: str | None = None, limit: int = DEFAULT_LIMIT,
+                          cursor: str | None = None) -> StatusPage:
+        """One green/amber/red line per host, red first, with the reasons.
+        RED: could not be collected (unreachable, timed out), no or stale evidence, or a
+        high finding. AMBER: collected, but medium findings, a partial collection or
+        checks that did not answer. GREEN: collected, fresh, nothing at medium or above.
+        Filter with status (e.g. "red") or host. Counts cover the whole estate."""
+        args = {"status": status, "host": host, "limit": limit}
+
+        def go():
+            hosts = ev.hosts()
+            perf = {h: days[-1] for h, days in ev.perf_days(None, 1).items() if days}
+            rows = status_compute(hosts, perf, load_state(ev.directory), stale_hours)
+            counts = summary(rows)
+            sel = [r for r in rows if (status is None or r["status"] == status)
+                   and (host is None or r["host"] == host)]
+            if host and not sel:
+                raise ValueError(f"no status for host {host!r}; call aix_estate_status without host")
+            items = [HostStatus(**r) for r in sel]
+            return paged(StatusPage, items, "aix_estate_status", args, limit, cursor, len(rows),
+                         **counts)
+        return run(ctx, "aix_estate_status", args, go)
+
     @mcp.resource("aix-mcp://about")
     def about() -> str:
         """What this server is and what it will never do."""
@@ -414,6 +485,7 @@ def build_server(evidence_dir: str | Path) -> FastMCP:
     return mcp
 
 
-def main_serve(evidence_dir: str | None = None) -> None:
+def main_serve(evidence_dir: str | None = None, audit_log_path: str | None = None,
+               stale_hours: float | None = None) -> None:
     directory = evidence_dir or os.environ.get("AIX_MCP_EVIDENCE_DIR") or "./evidence"
-    build_server(directory).run(transport="stdio")
+    build_server(directory, audit_log_path, stale_hours).run(transport="stdio")

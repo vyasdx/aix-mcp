@@ -29,7 +29,7 @@ def _front_matter(text: str) -> dict[str, str]:
 
 def test_there_are_skills():
     assert len(SKILL_DIRS) >= 6
-    assert len(TOOLS) == 9
+    assert len(TOOLS) == 10
 
 
 @pytest.mark.parametrize("d", SKILL_DIRS, ids=lambda d: d.name)

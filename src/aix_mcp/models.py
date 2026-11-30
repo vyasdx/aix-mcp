@@ -178,3 +178,24 @@ class HostStorage(Evidenced):
     header: dict[str, str]
     sections: dict[str, list[dict[str, Any]]] = Field(
         description="Record lists by section name; layout in collectors/aix_storage_paths.ksh")
+
+
+class HostStatus(BaseModel):
+    host: str
+    status: Literal["green", "amber", "red"]
+    reasons: list[str] = Field(description="Why the host is red or amber, most serious first")
+    collected_at: str | None = Field(description="UTC time of the newest storage evidence")
+    evidence_age_hours: float | None
+    last_attempt: str | None = Field(description="Last `aix-mcp collect` attempt (UTC), if any")
+    last_collection: str | None = Field(
+        description="ok, partial, failed or None when not collected by `aix-mcp collect`")
+    high: int
+    medium: int
+    low: int
+
+
+class StatusPage(Page):
+    green: int = Field(description="Hosts green in the whole estate")
+    amber: int
+    red: int
+    items: list[HostStatus]

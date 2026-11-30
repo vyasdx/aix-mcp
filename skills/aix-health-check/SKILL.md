@@ -29,7 +29,9 @@ evidence, and to write a clean hand-off for L2. It never changes anything.
 
 ## Step 1: scope
 
-- Whole estate or unknown host: call `aix_list_hosts`. Note each host's role (LPAR or VIOS),
+- Whole estate: call `aix_estate_status()` first. It lists red and amber hosts with the
+  reasons (collection failed, stale evidence, high or medium findings). Then, or for an
+  unknown host, call `aix_list_hosts`. Note each host's role (LPAR or VIOS),
   AIX level, evidence age and check counts.
 - One host: call `aix_lpar_identity(host)` so the answer can be joined with HMC data
   (partition id and name, machine type-model and serial).
