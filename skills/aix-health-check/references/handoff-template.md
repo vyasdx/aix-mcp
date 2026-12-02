@@ -1,4 +1,4 @@
-# Hand-off note template (L1 → L2)
+# Hand-off note template (system administrator → senior administrator)
 
 Fill every section. Write "none" rather than leaving one out. Keep raw output in an attachment,
 not in the summary line.
@@ -23,7 +23,7 @@ CORRELATION
   <same VIOS / same fcs / same frame / recent change / repeat alert in last 30 days>
 
 SUGGESTED OWNER   <storage | VIOS | SAN | application owner | capacity | cluster | IBM support> because <reason>
-SUGGESTED NEXT    <what L2 should look at first, in words; no commands that change state>
+SUGGESTED NEXT    <what the senior administrator should look at first, in words; no commands that change state>
 
 CHANGES MADE      none (read-only check)
 ```

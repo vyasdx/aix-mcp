@@ -57,7 +57,7 @@ failover).
 channel. Backup channel active while both VIOS are up = **medium** (a virtual adapter's link is
 always up, so NIB does not fail back by itself).
 
-## Not for L1
+## Not for routine checks
 
 `oem_setup_env` (root shell; needed for `pcmpath`, `mpio_get_config`, `manage_disk_drivers`):
-L2 only, and only when the storage vendor or IBM support asks.
+Senior administrator only, and only when the storage vendor or IBM support asks.

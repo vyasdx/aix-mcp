@@ -1,6 +1,6 @@
 # Commands that change state: never run, never suggest during a check
 
-A check only observes. If one of these is needed, the answer is "raise a change for L2", with
+A check only observes. If one of these is needed, the answer is "raise a change for a senior administrator", with
 the evidence. This list is not complete: **anything not on a skill's read-only list is out of
 scope**, even if it looks harmless.
 
@@ -12,7 +12,7 @@ change flag, `cache_mgt`, `mkiscsi`.
 Looks read-only but is not:
 - `lsmpio -o` sends I/O down every path, including failed ones; it can take minutes. A probe, not a read.
 - `lsmpio -z` resets all path statistics (with `-a`, the adapter error and fpin counts).
-- `lsmpio -q` sends SCSI queries to the device: L2 only.
+- `lsmpio -q` sends SCSI queries to the device: senior administrator only.
 - `bootlist -m normal <disks>` (with a device list) **sets** the boot list. Only `bootlist -m normal -o` reads it.
 - `seastat -c` clears per-client SEA statistics.
 - `fuser -k` and `fuser -K` kill or signal processes. `fuser -c`, `-d`, `-u`, `-V` only read.
@@ -55,6 +55,6 @@ views and changes).
 ## VIOS (padmin)
 `chdev -dev`, `mkvdev`, `rmvdev`, `vfcmap`, `cfgdev`, `mirrorios`, `activatevg`, `extendvg`,
 `chvg`, `cfgassist`, `viosecure` with change flags, `backupios`, `viosbr` (backup form; `-view`
-is read-only), `savevgstruct`, `snap`, and `oem_setup_env` (gives a root shell: L2 only).
+is read-only), `savevgstruct`, `snap`, and `oem_setup_env` (gives a root shell: senior administrator only).
 
 Cluster, Storage Scale, NIM and WPAR lists are in the **aix-cluster-checks** skill.

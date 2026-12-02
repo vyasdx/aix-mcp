@@ -59,7 +59,7 @@ to read `(Disabled)` *(verify)*.
 **Abnormal:** stale PPs (expected right after a VIOS reboot until resync, then a problem);
 any PV `missing`; an LV with PPs = LPs in a mirrored VG (new LVs are not mirrored automatically,
 SG24-8453). **high** for missing PVs and lasting stale partitions in rootvg. The resync
-(`varyonvg`, `syncvg`) is L2 work.
+(`varyonvg`, `syncvg`) is senior administrator work.
 
 ## 3. Boot list
 
@@ -83,14 +83,14 @@ A typical healthy 7.3 result: primary `/dev/lg_dumplv`, secondary `/dev/sysdumpn
 **Abnormal:** primary `/dev/sysdumpnull` (no dump will be taken); dump LV smaller than the
 estimate; dump LV on a PV that is currently `missing` (it blocks rootvg recovery, SG24-7940);
 `-L` shows a recent dump nobody knew about, meaning an unexplained crash: **high**, keep the
-evidence, L2/L3.
+evidence, senior administrator, then IBM support.
 
 ## 5. Services
 
 `lssrc -a`, `lssrc -s <subsystem>`, `lssrc -g <group>`, `lssrc -ls <subsystem>`.
 `inoperative` means not running. Many subsystems are off by design, so compare with what the
 host's role needs (sshd, syslogd, the time daemon, NFS or cluster daemons). Expected service
-down: **medium**, or **high** if the role depends on it. Restarts are L2 with a runbook.
+down: **medium**, or **high** if the role depends on it. Restarts are for a senior administrator, with a runbook.
 
 ## 6. Software level and consistency
 

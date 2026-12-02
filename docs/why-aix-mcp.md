@@ -10,7 +10,7 @@ Demos and posts should use only the first column.
 
 ## 1. Valuable: the problem it solves
 
-- AIX estates run critical workloads while experienced AIX admins are getting fewer. L1 teams
+- AIX estates run critical workloads while experienced AIX admins are getting fewer. Operations teams
   often need root or an expert to answer basic questions ("is this disk redundant?", "why is
   this LPAR slow?").
 - Giving an AI assistant SSH access is not acceptable to a security team. aix-mcp gives it a
@@ -18,7 +18,7 @@ Demos and posts should use only the first column.
 - **Skills** add an experienced admin's playbook: what to check first, how serious it is, who
   owns it, and what must never be run. They are written from IBM Redbooks and field practice.
 - Typical uses: morning estate check, "server is slow" triage, path redundancy before VIOS or
-  SAN maintenance, right-sizing from real history, L1 → L2 hand-off notes with evidence.
+  SAN maintenance, right-sizing from real history, hand-off notes to senior administrators, with evidence.
 
 ## 2. What is tested today
 

@@ -36,7 +36,7 @@ skips unreachable nodes; add `-v` for detail.
 "not mounted" for a production file system: **high**. `mmlsfs <fs>`: `--maintenance-mode No`;
 replication (`-m`, `-r`) as designed.
 
-## 3. Disks: `mmlsdisk <fs> -e` (main L1 check)
+## 3. Disks: `mmlsdisk <fs> -e` (main first check)
 
 Healthy output: `6027-623 All disks up and ready`. Otherwise read status and availability:
 
@@ -106,6 +106,6 @@ Lifecycle and config: `mmstartup`, `mmshutdown`, `mmchconfig`, `mmchnode`, `mmad
 `mmrestripefs`, `mmdefragfs`, `mmfsctl`, `mmapplypolicy`, **`mmfsck` in any form** (even `-n`
 can panic an offline file system). Quotas and filesets: `mmcheckquota`, `mmedquota`,
 `mmsetquota`, `mmlinkfileset`, `mmunlinkfileset`, snapshot create/delete. Service tools:
-`mmfsadm`, `mmdsh`, `gpfs.snap` and `mmnetverify` (L2/IBM only), `mmpmon`. mmhealth write forms:
+`mmfsadm`, `mmdsh`, `gpfs.snap` and `mmnetverify` (senior administrator or IBM support only), `mmpmon`. mmhealth write forms:
 `--resync`, `eventlog --clear`, `event hide|unhide|resolve`, `thresholds add|delete`,
 `config ...`.

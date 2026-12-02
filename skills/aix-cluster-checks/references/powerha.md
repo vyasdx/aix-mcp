@@ -96,8 +96,8 @@ now**. `swap_adapter`, `fail_interface`, `fail_standby` = **high** (redundancy r
 ## Never run
 
 `clmgr` start/stop/online/offline/move/sync/add/modify/delete/manage/replace; `clRGmove`;
-`clmgr verify cluster` (can auto-fix; L2 only, with FIX=no); `clmgr view report` with a file;
-`clanalyze` and `clsnap` (write files; L2 only); `cl_ezupdate`; cluster test tool; `clusterconf`;
+`clmgr verify cluster` (can auto-fix; senior administrator only, with FIX=no); `clmgr view report` with a file;
+`clanalyze` and `clsnap` (write files; senior administrator only); `cl_ezupdate`; cluster test tool; `clusterconf`;
 `smitty` sysmirror, cspoc, clstart, clstop or any `cl_*`/`cm_*` menu; `startsrc`, `stopsrc` or
 `refresh` on cluster daemons; edits to `/etc/cluster/rhosts`, `netmon.cf`, `clhosts`,
 `/etc/snmpdv3.conf`; `clstat` without `-o` (interactive); `qha` (third-party download).

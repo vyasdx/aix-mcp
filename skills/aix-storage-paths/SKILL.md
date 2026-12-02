@@ -1,6 +1,6 @@
 ---
 name: aix-storage-paths
-description: Read-only investigation of AIX disk multipath, MPIO path state and Fibre Channel adapters with aix-mcp. Use when a disk has Failed or Missing paths, fewer paths than expected, after a VIOS or SAN switch reboot, for "is host-NN storage redundant", hcheck_interval, reserve_policy, fc_err_recov or dyntrk questions, or before a planned VIOS or fabric maintenance. Explains what each finding means, how severe it is, which VIOS or adapter is involved, and what L2 should look at.
+description: Read-only investigation of AIX disk multipath, MPIO path state and Fibre Channel adapters with aix-mcp. Use when a disk has Failed or Missing paths, fewer paths than expected, after a VIOS or SAN switch reboot, for "is host-NN storage redundant", hcheck_interval, reserve_policy, fc_err_recov or dyntrk questions, or before a planned VIOS or fabric maintenance. Explains what each finding means, how severe it is, which VIOS or adapter is involved, and what a senior administrator should look at.
 ---
 
 # AIX storage paths and FC (read-only)
@@ -57,15 +57,15 @@ Background for explaining a finding is in [references/attributes.md](references/
 
 - **Page now:** any disk with no Enabled path; rootvg disk with a Failed path and no healthy
   mirror; many hosts losing paths through the same adapter, VIOS or fabric.
-- **L2 storage the same shift:** any other Failed or Missing path; single-path disks where the
+- **Storage team the same shift:** any other Failed or Missing path; single-path disks where the
   design is dual-path; `fc_link_not_up`; reserve-policy problems on shared disks.
-- **L2 planned review:** `hcheck_disabled`, `fc_err_recov`, `dyntrk`, path counts outside about
+- **Senior administrator, planned review:** `hcheck_disabled`, `fc_err_recov`, `dyntrk`, path counts outside about
   4 to 8 per LUN (SG24-8062: more paths slow down error recovery and boot).
 
 Use the hand-off template from **aix-health-check**. Suggested owner: storage/SAN for links,
-zoning and array ports; VIOS team for one-VIOS-side patterns; AIX L2 for attributes.
+zoning and array ports; VIOS team for one-VIOS-side patterns; senior AIX administrator for attributes.
 
 ## Never
 
-Suggest re-enabling paths, `cfgmgr`, or attribute changes as an L1 action. The attribute fixes
+Suggest re-enabling paths, `cfgmgr`, or attribute changes as a first-check action. The attribute fixes
 need `chdev`, usually with `-P` and a reboot or an outage window, and vendor agreement.

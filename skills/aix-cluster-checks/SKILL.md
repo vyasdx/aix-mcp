@@ -1,6 +1,6 @@
 ---
 name: aix-cluster-checks
-description: Read-only L1/L2 status checks inside AIX for PowerHA SystemMirror clusters, IBM Storage Scale (GPFS / Spectrum Scale), NIM servers and clients, and WPARs. Use for "is the cluster healthy", resource group state or location, cluster manager state, CAA repository disk, unsynced cluster changes, GPFS node or disk state, quorum, long waiters, NIM client or resource state, failed network installs, and WPAR state. Gives the exact read-only commands, how to read their output, what is serious, and what must never be run.
+description: Read-only status checks for system administrators inside AIX for PowerHA SystemMirror clusters, IBM Storage Scale (GPFS / Spectrum Scale), NIM servers and clients, and WPARs. Use for "is the cluster healthy", resource group state or location, cluster manager state, CAA repository disk, unsynced cluster changes, GPFS node or disk state, quorum, long waiters, NIM client or resource state, failed network installs, and WPAR state. Gives the exact read-only commands, how to read their output, what is serious, and what must never be run.
 ---
 
 # AIX clusters and services: PowerHA, Storage Scale, NIM, WPAR (read-only)

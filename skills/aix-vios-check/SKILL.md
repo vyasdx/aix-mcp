@@ -8,7 +8,7 @@ description: Read-only check of an IBM Virtual I/O Server (VIOS) and the client 
 ## Ground rules
 
 Read-only. On a VIOS never suggest `chdev -dev`, `mkvdev`, `rmvdev`, `vfcmap`, `cfgdev`,
-`mirrorios`, `seastat -c`, backups, or `oem_setup_env` (it gives a root shell; L2 only). See the
+`mirrorios`, `seastat -c`, backups, or `oem_setup_env` (it gives a root shell; senior administrator only). See the
 never-run list in **aix-health-check**. State `evidence_age_hours`. If the problem started after `collected_at`, the evidence predates it: say so, never call it healthy, and ask for `aix-mcp collect <host>` (rule 4 in **aix-health-check**). Commands for a human come
 only from [references/vios-commands.md](references/vios-commands.md) and run as `padmin`.
 
@@ -47,7 +47,7 @@ Details and examples: [references/correlation.md](references/correlation.md).
   (for example `0x00000005` = 5).
 - If an **HMC MCP server** is connected, ask it which VIOS and slots serve the client's virtual
   adapters, then confirm the same slots in aix-mcp evidence. Two sources agreeing is the answer;
-  disagreement is itself a finding for L2.
+  disagreement is itself a finding for a senior administrator.
 
 ## Step 4: dual-VIOS view
 
@@ -69,7 +69,7 @@ become-primary/backup counters keep climbing.
 
 - **Page now:** a running client with no logged-in NPIV path or no available vSCSI path left;
   many clients affected through one VIOS at once; both SEAs active or neither active.
-- **L2 VIOS team the same shift:** any `NOT_LOGGED_IN` for a running client, `fabric=0` with
+- **VIOS team the same shift:** any `NOT_LOGGED_IN` for a running client, `fabric=0` with
   mappings, VTD not Available, VIOS rootvg stale or missing disks.
 - **Planned review:** design findings from Step 2.
 

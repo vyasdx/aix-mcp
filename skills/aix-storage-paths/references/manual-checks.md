@@ -1,6 +1,6 @@
 # Read-only commands for a human (storage paths)
 
-Use when aix-mcp evidence is old, a check is missing, or L2 wants live detail. AIX as root;
+Use when aix-mcp evidence is old, a check is missing, or a senior administrator wants live detail. AIX as root;
 VIOS as `padmin`. Ask for the output and read it with [attributes.md](attributes.md).
 
 ## AIX client
@@ -25,7 +25,7 @@ VIOS as `padmin`. Ask for the output and read it with [attributes.md](attributes
 | `errpt \| head -50` | Path and disk errors around the time of the alert |
 
 **Do not use** `lsmpio -o` (sends I/O down every path, including failed ones; can take minutes),
-`lsmpio -z` (resets statistics) or `lsmpio -q` (SCSI queries to the device; L2 only).
+`lsmpio -z` (resets statistics) or `lsmpio -q` (SCSI queries to the device; senior administrator only).
 
 ## fcstat counters
 
@@ -39,7 +39,7 @@ VIOS as `padmin`. Ask for the output and read it with [attributes.md](attributes
 
 ## Third-party multipath (only if installed)
 
-| Driver | Command (root; on VIOS via `oem_setup_env`, which is L2 only) | Healthy |
+| Driver | Command (root; on VIOS via `oem_setup_env`, which is senior administrator only) | Healthy |
 |---|---|---|
 | SDDPCM | `pcmpath query device`, `pcmpath query adapter` | State `OPEN`, Mode `NORMAL`, Errors 0; `*` marks non-preferred paths |
 | PowerPath | `powermt display dev=all`, `powermt display paths` | All paths alive |
@@ -52,4 +52,4 @@ VIOS as `padmin`. Ask for the output and read it with [attributes.md](attributes
 On every client of that VIOS: `lspath` all Enabled; `lsattr -El hdiskN` shows
 `hcheck_interval` 60; `lsvg rootvg` shows no stale PPs and quorum off for client mirrors;
 `lsvg -p rootvg` nothing missing; NIB `entstat -d entN | grep Active` on the primary channel.
-Any gap: do not proceed; hand to L2.
+Any gap: do not proceed; hand to a senior administrator.

@@ -33,7 +33,7 @@ redundancy is gone until it is fixed, so freeze other storage changes.
 
 For a client disk served by both VIOS, the backing hdisk names can differ between the VIOS.
 Compare LUN id or UDID (`chkdev`) on both. A mismatch means the client's two paths do not lead to
-the same LUN: **high**, L2 storage.
+the same LUN: **high**, storage team.
 
 ## 5. With an HMC MCP server
 

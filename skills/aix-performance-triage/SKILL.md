@@ -10,7 +10,7 @@ description: Read-only AIX and PowerVM performance triage with aix-mcp's daily p
 Read-only. Never suggest `kill`, `renice`, `vmo -o`, `schedo -o`, `ioo -o`, `chdev`, `smtctl`
 with flags, DLPAR or HMC changes, or starting recorders (`nmon -f`, `topasrec`). See the
 never-run list in **aix-health-check**. Entitlement, VP, memory and weight changes are decided by
-L2 and done on the HMC under change control. State the history window and evidence age. If the problem started after `collected_at`, the evidence predates it: say so, never call it healthy, and ask for `aix-mcp collect <host>` (rule 4 in **aix-health-check**).
+a senior administrator and done on the HMC under change control. State the history window and evidence age. If the problem started after `collected_at`, the evidence predates it: say so, never call it healthy, and ask for `aix-mcp collect <host>` (rule 4 in **aix-health-check**).
 **Do not call a memory leak or a sizing change from one day of data.**
 
 ## Terms to use correctly (SG24-7590, SG24-8062)
@@ -60,7 +60,7 @@ Flows with the exact decision order: [references/triage-flows.md](references/tri
 - High run queue with moderate CPU and high I/O wait is a **disk** problem, not CPU.
 - Paging space nearly full but page-in and page-out near zero is **hygiene**, not an incident.
 - Capped LPAR at 100% %entc: it is at its ceiling by design. Uncapped at > 100%: fine while the
-  pool has spare capacity; a problem when the pool is busy (frame-level contention, L3).
+  pool has spare capacity; a problem when the pool is busy (frame-level contention, Power platform team).
 - %busy alone on a SAN LUN proves little; service time and queues decide (see the disk flow).
 
 ## Step 3: compare and correlate
@@ -76,7 +76,7 @@ Give: the signal, the window, the numbers (avg / p95 / max), the likely layer (a
 VIOS, HMC profile, frame, SAN) and the owner.
 - **Page now:** paging space near 100% with active page-outs (processes will be killed); a
   production LPAR at its ceiling with users affected and the pool exhausted.
-- **L2 the same shift:** sustained `perf_vcpu_ceiling` or `perf_run_queue` on production;
+- **Senior administrator the same shift:** sustained `perf_vcpu_ceiling` or `perf_run_queue` on production;
   `perf_paging_space_io` with `perf_paging_space_used` ≥ 50%; disk busy with path or FC errors.
 - **Capacity review (info/low):** `perf_low_utilisation`, `perf_over_entitlement` without user
   impact, right-sizing suggestions. Give the evidence; do not size from one week alone.
