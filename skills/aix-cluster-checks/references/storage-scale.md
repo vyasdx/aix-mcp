@@ -1,7 +1,8 @@
 # IBM Storage Scale (GPFS): read-only checks
 
 Sources: GC28-3197 Spectrum Scale 5.1.1 Command and Programming Reference (syntax), SG24-8254
-and REDP-5254 (problem determination on AIX). Paraphrased. Commands live in `/usr/lpp/mmfs/bin`.
+chapter 8 (problem determination: waiters, errpt labels, severity tags), REDP-5254 (AIX cluster
+examples: quorum, tiebreaker, mmgetstate). Paraphrased. Commands live in `/usr/lpp/mmfs/bin`.
 Most need root; cluster-wide queries also need working passwordless remote shell between nodes.
 Add `-Y` for colon-separated output where supported.
 
@@ -27,8 +28,10 @@ tail -n 200 /var/adm/ras/mmfs.log.latest
 
 Healthy: every expected node active, summary "Quorum achieved", active quorum nodes ≥ quorum
 value. A `*` after the quorum number means tiebreaker disks are in use. Zero margin (active
-quorum nodes = quorum value): **medium**, one more failure stops the cluster. `-a` silently
-skips unreachable nodes; add `-v` for detail.
+quorum nodes = quorum value): **medium**, one more failure stops the cluster. Unreachable nodes
+show as `unknown` in 5.1.1 (GC28-3197 p.485); older releases could leave them out of `-a`
+output (SG24-8254 p.437). Compare the node count with `mmlscluster`; add `-v` for intermediate
+error messages.
 
 ## 2. File systems: `mmlsmount all -L`, `mmlsfs <fs>`
 
@@ -49,10 +52,18 @@ Healthy output: `6027-623 All disks up and ready`. Otherwise read status and ava
 
 A stopped disk stays down until an admin starts it (a change). `mmlsdisk` does not work if GPFS
 is down. `mmlsdisk <fs> -L` adds descriptor holders (`desc`) and quorum disk counts.
-`mmlsnsd -X` maps NSDs to `hdiskN` and servers. Avoid `mmlsnsd -M` (slow, all nodes). For the
-AIX side of a disk, use **aix-storage-paths**.
+`mmlsnsd` lists NSDs and their servers; `mmlsnsd -m` maps NSDs to `hdiskN` on the local node and
+the NSD servers. `mmlsnsd -X` (extended, PR status) and `mmlsnsd -M` (all nodes) are slow: run
+them only for problem determination, once (GC28-3197 p.576). For the AIX side of a disk, use
+**aix-storage-paths**.
 
-## 4. Health monitor (if available on your AIX level)
+## 4. Health monitor (mmhealth)
+
+mmhealth runs on AIX nodes when the cluster uses CCR and the required Python is installed (3.6 or
+later for 5.1.x). On AIX only the GPFS component is monitored, so FILESYSTEM, DISK and NETWORK
+states and events such as `stale_mount` come only from Linux nodes (IBM docs, Storage Scale
+"Monitoring system health by using the mmhealth command"). On AIX, sections 1 to 3 stay the main
+checks.
 
 `mmhealth node show --unhealthy --nocolor`, `mmhealth cluster show --nocolor`,
 `mmhealth node eventlog --day --nocolor`. States: HEALTHY ok; TIPS advisory (info); CHECKING
@@ -68,8 +79,9 @@ running on the node, use sections 1 to 3.
 needs the daemon running; does not risk availability. Avoid `mmdiag --all` (very large).
 
 - Short waits under load are normal. The same waiter growing across samples: medium/high.
-  Anything above `deadlockDetectionThreshold` (300 s in the book's example) or any
-  `--deadlock` output: **page now**.
+  Anything above `deadlockDetectionThreshold` (default 300 s; the effective value adjusts itself
+  and is raised when the cluster is overloaded, GC28-3197 p.235; check it with
+  `mmlsconfig deadlockDetectionThreshold`) or any `--deadlock` output: **page now**.
 - Read the waiter reason (SG24-8254): "NSD I/O worker ... I/O completion on disk" = local disk
   I/O (check paths, errpt, SAN); "RPC wait for NSD I/O completion" or "for getData" = network to
   the NSD server; "RPC wait for tmMsgRevoke" = token held on another node; node-recovery waiters
@@ -95,17 +107,20 @@ MMFS_ENVIRON points outside GPFS (usually network).
 
 ## 8. Context (light, run once)
 
-`mmlscluster` (refreshes the node's local config copy, so not in a loop), `mmlsconfig`,
-`mmlsconfig tiebreakerDisks`, `mmlsmgr -c`, `mmlsnsd -X`.
+`mmlscluster` (cluster-wide; refreshes the node's local config copy *(verify)*, so not in a
+loop), `mmlsconfig`, `mmlsconfig tiebreakerDisks`, `mmlsmgr -c`, `mmlsnsd -m`.
 
 ## Never run
 
-Lifecycle and config: `mmstartup`, `mmshutdown`, `mmchconfig`, `mmchnode`, `mmaddnode`,
-`mmdelnode`, `mmchmgr`, `mmchlicense`. Disks: `mmchdisk`, `mmadddisk`, `mmdeldisk`, `mmrpldisk`,
-`mmcrnsd`, `mmdelnsd`, `mmnsddiscover`. File systems: `mmmount`, `mmumount`, `mmchfs`,
-`mmrestripefs`, `mmdefragfs`, `mmfsctl`, `mmapplypolicy`, **`mmfsck` in any form** (even `-n`
-can panic an offline file system). Quotas and filesets: `mmcheckquota`, `mmedquota`,
-`mmsetquota`, `mmlinkfileset`, `mmunlinkfileset`, snapshot create/delete. Service tools:
-`mmfsadm`, `mmdsh`, `gpfs.snap` and `mmnetverify` (senior administrator or IBM support only), `mmpmon`. mmhealth write forms:
+Lifecycle and config: `mmstartup`, `mmshutdown`, `mmchconfig`, `mmchcluster`, `mmchnode`,
+`mmaddnode`, `mmdelnode`, `mmexpelnode`, `mmchmgr`, `mmchlicense`, `mmchqos`, `mmfsenv` (unloads
+the kernel extensions, REDP-5254 p.34). Disks: `mmchdisk`, `mmadddisk`, `mmdeldisk`, `mmrpldisk`,
+`mmcrnsd`, `mmdelnsd`, `mmnsddiscover`. File systems: `mmcrfs`, `mmdelfs`, `mmmount`,
+`mmumount`, `mmchfs`, `mmrestripefs`, `mmdefragfs`, `mmfsctl`, `mmchpolicy`, `mmapplypolicy`,
+**`mmfsck` in any form** (even `-n` can panic an offline file system, GC28-3197 p.466-467).
+Quotas and filesets: `mmcheckquota`, `mmedquota`, `mmsetquota`, `mmcrfileset`, `mmchfileset`,
+`mmdelfileset`, `mmlinkfileset`, `mmunlinkfileset`, snapshot create/delete. Service tools:
+`mmfsadm`, `mmdsh`, `mmtracectl`, `mmsysmonc`, `gpfs.snap` and `mmnetverify` (senior
+administrator or IBM support only), `mmpmon`. mmhealth write forms:
 `--resync`, `eventlog --clear`, `event hide|unhide|resolve`, `thresholds add|delete`,
 `config ...`.

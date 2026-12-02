@@ -29,7 +29,7 @@ human come only from [references/manual-checks.md](references/manual-checks.md).
 |---|---|---|
 | `path_not_enabled` (high) | At least one path is Failed, Missing, Disabled or Defined | **page now** if `enabled` = 0 (no I/O path left). **high** if it is rootvg or the last redundant path. |
 | `too_few_paths` (medium) | Fewer Enabled paths than expected (default 2) | **high** if the design is dual-VIOS or dual-fabric: one more failure is an outage |
-| `hcheck_disabled` (low) | `hcheck_interval=0`: a Failed path never comes back by itself | **medium** before any VIOS or switch maintenance. IBM guidance is 60 with `hcheck_mode=nonactive` (SG24-8062, SG24-7940) |
+| `hcheck_disabled` (low) | `hcheck_interval=0`: a Failed path never comes back by itself | **medium** before any VIOS or switch maintenance. IBM guidance is 60 with `hcheck_mode=nonactive` (SG24-8062 p.101, SG24-7940 p.529) |
 | `concurrent_vg_reserve` (medium) | Shared (concurrent) VG disk with a SCSI reserve | **high** in a cluster: the other node can lose access. Disks shared by two hosts or two VIOS need `no_reserve` |
 | `disk_not_available` (medium) | Disk is Defined, not Available | **high** if it belongs to an active VG |
 | `fc_err_recov` (low) | `delayed_fail` instead of `fast_fail` | **medium** on multipath hosts: failover is slow |
@@ -44,14 +44,17 @@ Background for explaining a finding is in [references/attributes.md](references/
   one adapter, one VIOS or one fabric, not many disk problems. Raise one incident.
 - **Several hosts, same time, same VIOS side**: shared cause. Run **aix-vios-check** on that VIOS
   and merge the incidents.
-- **vSCSI client:** find the serving VIOS from the adapter's slot (the `C<slot>` part of the
-  location code), then match that slot in the VIOS `lsmap -all` output. Match on slot numbers,
-  never on vhost names: the names follow discovery order (SG24-8062).
+- **vSCSI client:** take the client adapter's slot (the `C<slot>` part of the location code)
+  and find its partner server slot on the HMC (`remote_slot_num` in
+  `lshwres -r virtualio --rsubtype scsi`), or match `lsmap -all` on Client Partition ID and
+  then slot. Client and server slot numbers are equal only where the site keeps them equal
+  (a best practice, SG24-8062 p.42; SG24-7940 p.539 shows VIOS slot 30 serving client slot 21).
+  Never match on vhost names: the names follow discovery order (SG24-7590 p.389).
 - **Recent change:** a path change within 2 hours of a storage or zoning change is
-  change-related. Ask for the change number.
+  change-related *(site rule)*. Ask for the change number.
 - **After a VIOS reboot:** Failed paths that did not come back usually mean `hcheck_interval=0`
-  on the client (SG24-7590). An Enabled *standby* vSCSI path proves little without health
-  checking, because no I/O uses it (SG24-7940).
+  on the client (SG24-7590 p.313). An Enabled *standby* vSCSI path proves little without health
+  checking, because no I/O uses it (SG24-7940 p.547).
 
 ## Step 4: escalate
 
@@ -60,7 +63,7 @@ Background for explaining a finding is in [references/attributes.md](references/
 - **Storage team the same shift:** any other Failed or Missing path; single-path disks where the
   design is dual-path; `fc_link_not_up`; reserve-policy problems on shared disks.
 - **Senior administrator, planned review:** `hcheck_disabled`, `fc_err_recov`, `dyntrk`, path counts outside about
-  4 to 8 per LUN (SG24-8062: more paths slow down error recovery and boot).
+  4 to 8 per LUN (SG24-8062 p.112: more paths slow down error recovery and boot).
 
 Use the hand-off template from **aix-health-check**. Suggested owner: storage/SAN for links,
 zoning and array ports; VIOS team for one-VIOS-side patterns; senior AIX administrator for attributes.
@@ -68,4 +71,6 @@ zoning and array ports; VIOS team for one-VIOS-side patterns; senior AIX adminis
 ## Never
 
 Suggest re-enabling paths, `cfgmgr`, or attribute changes as a first-check action. The attribute fixes
-need `chdev`, usually with `-P` and a reboot or an outage window, and vendor agreement.
+need `chdev`. On AIX 7.2 TL3 and later, some disk attributes (`queue_depth`, `algorithm`; `lsattr`
+marks them `True+`) can change in use with `-U` (SG24-8453 p.50). Others (vSCSI client disk health
+check, fscsi and fcs attributes) need `-P` and a reboot or an outage window. All need vendor agreement.

@@ -26,7 +26,8 @@ administrator can act on. It never changes anything.
    change calendar" instead of guessing.
 5. History older than 24 hours keeps one collection per day, so short-lived changes on earlier
    days can be missed. Interim fixes (`emgr -l`) and APARs are not collected yet: say patch
-   level is known only to TL and SP (`oslevel -s`).
+   level is known only to TL and SP (`oslevel -s`, SG24-7296 p.498-499; it prints a fourth
+   build-date field, e.g. 7100-01-01-1141, SG24-7940 p.195).
 
 ## Steps
 
@@ -35,7 +36,8 @@ administrator can act on. It never changes anything.
    view use `since_hours=168`. Filter with `category` (`frame`, `os`, `disk`, `filesystem`,
    `adapter`, `cpu`, `memory`) when the question is narrow.
 3. `aix_list_hosts()`: AIX level of every host, for the estate picture (count hosts per TL/SP;
-   VIOS pairs should run the same `ioslevel`).
+   both VIOS of a pair on the same `ioslevel` *(site rule)*; in a shared storage pool cluster all
+   nodes must be at the same level to use new functions, SG24-7590 p.354).
 4. Classify each change with the table below, then check the follow-ups.
 5. Write the report in the format at the end.
 
@@ -43,27 +45,36 @@ administrator can act on. It never changes anything.
 
 | Change | Usually means | Severity | Owner |
 |---|---|---|---|
-| `frame_move` | LPM or remote restart. Planned for frame maintenance or balancing | **info** with a change record; **medium** without one; **high** with path or NPIV findings after the move | Power platform team |
-| `partition_id` | Comes with a frame move; alone, the partition was recreated | **low**; **medium** alone | Power platform team |
-| `oslevel` / `ioslevel` | Update or patch applied | **info** if planned; **medium** if unplanned or one VIOS of a pair differs | AIX team / VIOS team |
+| `frame_move` (LPM) | Planned: frame maintenance, firmware or VIOS updates, hardware refresh, balancing (SG24-8062 p.130). LPM covers planned outages only (SG24-7940 p.135) | **info** with a change record; **medium** without one; **high** with path or NPIV findings after the move | Power platform team |
+| `frame_move` (remote restart) | The source server had an outage and the partition was restarted on another server (REDP-5649 p.163): it rebooted | **high** until the Power platform team explains it, even with a change record | Power platform team |
+| `partition_id` | May change with a frame move: the destination ID is chosen at migration time (SG24-7590 p.611; SG24-7940 p.329-330). Alone: moved away and back between collections, or the partition was recreated | **low**; **medium** alone | Power platform team |
+| `oslevel` / `ioslevel` | Update or patch applied (SG24-7590 p.421) | **info** if planned; **medium** if unplanned or one VIOS of a pair differs (usually an unfinished update) | AIX team / VIOS team |
 | `disk_added`, `disk_resized` (grew), `filesystem_added`, `filesystem_resized` (grew) | Capacity added | **info**; record it | Storage team / application owner |
 | `disk_removed` | LUN unmapped or disk deleted | **high** if the summary says it was in a volume group, else **medium** | Storage team |
 | `disk_vg` | Disk added to or taken out of a volume group | **low**; **medium** if taken out of rootvg | AIX team |
-| `filesystem_removed`, filesystem shrank | Deliberate change | **medium** without a change record | Application owner |
-| `adapter_added` / `adapter_removed` | DLPAR or a frame move | **medium** if an FC adapter was removed (path redundancy) | VIOS team |
-| `entitled`, `virtual_cpus`, `memory` | DLPAR or profile change | **info** if it grew; **medium** if it shrank on production | Capacity owner |
+| `filesystem_removed`, filesystem shrank | Deliberate change (JFS2 can shrink with `chfs`, SG24-8453 p.66) | **medium** without a change record | Application owner |
+| `adapter_added` / `adapter_removed` | DLPAR (SG24-8062 p.62) or a frame move: dedicated adapters are removed before LPM (SG24-8062 p.132), and virtual location codes contain the machine serial, so they differ on the new frame (SG24-7590 p.403) | **medium** if an FC adapter was removed (path redundancy) | VIOS team |
+| `entitled`, `virtual_cpus`, `memory` | DLPAR, or a profile change followed by shutdown and activation; a profile edit alone, or a reboot, does not apply it, and an unsaved DLPAR change is lost at the next activation (SG24-8062 p.62; SG24-7590 p.541) | **info** if it grew; **medium** if it shrank on production | Capacity owner |
 
 ## Follow-ups that matter
 
 - **After any frame move:** `aix_path_health(host)` should show every disk with its normal number
   of Enabled paths; on the VIOS of the new frame, NPIV clients logged in (**aix-vios-check**).
-  Then `aix_perf_summary(host, days=3)`: the same entitlement, and is the new frame's pool busy?
+  After LPM the client logs in with the second WWPN of each virtual FC pair; lost paths right
+  after a move often mean that WWPN was not zoned (SG24-7940 p.230-231; SG24-8062 p.132).
+  Then `aix_perf_summary(host, days=3)`: the same entitlement (the destination profile matches
+  the source, SG24-7940 p.663-665), and is the new frame's pool busy (SG24-7590 p.608-609)?
   (**aix-performance-triage**). A move with lost paths is a storage problem first.
 - **After an OS or VIOS level change:** `aix_findings(host)` and `aix_missing_checks(host)`:
-  updates can reset device attributes or leave services stopped. For VIOS, both of a pair should
-  end on the same level; one left behind is a finding.
+  an update can reset customized disk attributes (APAR IV45777: DS8K reserve_policy reverted to
+  single_path). A VIOS upgrade with `viosupgrade` restores mappings but not customized files
+  (ntp.conf, netsvc.conf), security settings or third-party software (SG24-8453 p.167). For VIOS,
+  also `aix_path_health(host)` on each client: all paths Enabled (SG24-7590 p.429). IBM's dual
+  VIOS procedure sets SEA ha_mode to standby and back to auto, then updates the other VIOS
+  (SG24-7590 p.431): an SEA left at standby, or a pair on different levels, usually means an
+  unfinished update.
 - **Estate TL/SP spread:** hosts more than one TL behind the most common level are candidates for
-  the patch plan. Report counts, not judgement on why.
+  the patch plan *(site rule)*. Report counts, not judgement on why.
 - **Disk removed:** confirm with the storage team before anything else; `aix_findings(host)`
   shows whether the volume group lost a PV.
 

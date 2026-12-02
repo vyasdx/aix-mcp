@@ -20,7 +20,7 @@ READ-ONLY COMMANDS RUN BY A HUMAN (if any)
   <exact command> @ <time> → <short result>; full output attached
 
 CORRELATION
-  <same VIOS / same fcs / same frame / recent change / repeat alert in last 30 days>
+  <same VIOS / same fcs / same frame / recent change / repeat alert in last 30 days (site rule)>
 
 SUGGESTED OWNER   <storage | VIOS | SAN | application owner | capacity | cluster | IBM support> because <reason>
 SUGGESTED NEXT    <what the senior administrator should look at first, in words; no commands that change state>

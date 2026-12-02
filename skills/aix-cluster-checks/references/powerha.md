@@ -18,14 +18,15 @@ clmgr -a UNSYNCED_CHANGES query cluster
 
 `lssrc -s clstrmgrES` showing "active" says nothing: the daemon runs whenever PowerHA is
 installed. Use the long form. All nodes at once: `clcmd lssrc -ls clstrmgrES | grep -i state`.
-The output also shows `CLversion`, which must be the same on all nodes.
+The output also shows `CLversion`, which must be the same on all nodes once any migration has
+completed. It differs on purpose during a rolling or nondisruptive migration (SG24-7739 p.200).
 
 | State | Meaning | Severity |
 |---|---|---|
 | `ST_STABLE` | Running, resources online | OK |
 | `ST_INIT` | Configured, cluster services not active on this node | high if the node should be active; info if planned |
 | `NOT_CONFIGURED` | Not configured or not synchronised | high (page now if the node hosts resource groups) |
-| `ST_JOINING`, `ST_VOTING`, `ST_RP_RUNNING`, `ST_BARRIER`, `ST_CBARRIER` | Event processing in progress | info; re-check; escalate if still there after ~10 minutes |
+| `ST_JOINING`, `ST_VOTING`, `ST_RP_RUNNING`, `ST_BARRIER`, `ST_CBARRIER` | Event processing in progress | info; re-check; escalate if still there after ~10 minutes *(site rule)*, or at once if hacmp.out shows `config_too_long` (default after 6 minutes, SG24-7739 p.517) |
 | `RP_FAILED` | An event script failed | **page now**; collect the hacmp.out tail |
 | `ST_UNSTABLE` | Cluster unstable after an event error | **page now** |
 
@@ -65,8 +66,11 @@ clinfoES is optional (only needed for clstat and clinfo clients).
 | `/usr/es/sbin/cluster/utilities/cltopinfo` | Cluster name, heartbeat type (unicast/multicast), repository disk, nodes, networks, RG policies |
 
 A node not UP: **high** (page now if it should run services). Repository not accessible:
-**page now**. CAA halts a node that loses the repository to protect data, and cannot start
-cluster services at boot without it. No backup repository disk: **medium** (single point of failure).
+**page now**. With the default repository mode (Event), nodes that lose the repository stay
+online and still handle failovers, but no cluster configuration change is possible (REP_DOWN)
+(SG24-7739 p.133, p.531). A node is halted only if the repository mode is Assert, or if it also
+loses heartbeat to the other nodes (SG24-7739 p.60). Without the repository, CAA cannot rejoin
+the cluster at boot (SG24-7739 p.59). No backup repository disk: **medium** (single point of failure).
 
 ## 5. Sync, level and config
 
@@ -76,7 +80,7 @@ cluster services at boot without it. No backup repository disk: **medium** (sing
 | `clmgr query cluster \| egrep "SPLIT\|MERGE"` | A split and merge policy is set |
 | `halevel -s` | Same level on all nodes |
 | `lslpp -l cluster.*` | Same filesets on all nodes |
-| `df -m /var` | PowerHA logs need room; a full /var breaks event logging |
+| `df -m /var` | PowerHA logs live in /var; verification needs at least 4 MB free per node (SG24-7739 p.334). A full /var breaks event logging *(verify)* |
 | `cat /usr/es/sbin/cluster/netmon.cf` | Present on nodes with one adapter per virtual network |
 
 ## 6. Logs (read with `tail`/`grep`, never clear)
@@ -88,7 +92,7 @@ cluster services at boot without it. No backup repository disk: **medium** (sing
 | `/var/hacmp/log/clutils.log`, `/var/hacmp/log/autoverify.log` | Did the nightly verification pass? |
 | `/var/hacmp/clverify/fail/` newer than `/pass/` | Last verification failed: **medium**/high |
 | `/var/log/clcomd/clcomd.log` | Inter-node communication failures |
-| `/var/hacmp/log/cspoc.log` | Who changed what with C-SPOC |
+| `/var/hacmp/log/cspoc.log` | C-SPOC commands run from this node (SG24-7739 p.351). Read it on the node where the change was made; changes made without C-SPOC do not appear |
 
 Event names: `node_down`, `network_down_global`, or `rg_move` followed by RG ERROR = **page
 now**. `swap_adapter`, `fail_interface`, `fail_standby` = **high** (redundancy reduced).
@@ -96,8 +100,10 @@ now**. `swap_adapter`, `fail_interface`, `fail_standby` = **high** (redundancy r
 ## Never run
 
 `clmgr` start/stop/online/offline/move/sync/add/modify/delete/manage/replace; `clRGmove`;
-`clmgr verify cluster` (can auto-fix; senior administrator only, with FIX=no); `clmgr view report` with a file;
-`clanalyze` and `clsnap` (write files; senior administrator only); `cl_ezupdate`; cluster test tool; `clusterconf`;
+`clmgr verify cluster` in any form (it can auto-correct, for example bring resources offline or
+edit /etc/hosts, and collects from every node; senior administrator only, with FIX=no;
+SG24-7739 p.334-335); `clmgr view report` with a file;
+`clanalyze` and `clsnap` (write files *(verify)*; senior administrator only); `cl_ezupdate`; cluster test tool; `clusterconf`;
 `smitty` sysmirror, cspoc, clstart, clstop or any `cl_*`/`cm_*` menu; `startsrc`, `stopsrc` or
 `refresh` on cluster daemons; edits to `/etc/cluster/rhosts`, `netmon.cf`, `clhosts`,
 `/etc/snmpdv3.conf`; `clstat` without `-o` (interactive); `qha` (third-party download).

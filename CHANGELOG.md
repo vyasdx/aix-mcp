@@ -14,6 +14,16 @@
   (system administrator, senior administrator, owning team) instead of support tiers.
 - Fixed the JFS2 note in `aix-filesystem-full`: JFS2 can shrink online since AIX 5.3, and an
   extended mirrored LV keeps its copies; a new LV is the one to check.
+- **Skills checked against the Redbooks.** About 440 statements were compared with the source
+  passages, and page-level citations were added.
+  - Corrected: `vmstat` disk wait is `b`, not `r`; `fc_err_recov` default on NPIV clients;
+    SEA sharing mode and optional control channel; CAA repository loss (Event vs Assert mode);
+    NIM SPOT/mksysb levels; JFS2 inode behaviour; AIX `find -size` and `du -x`; `svmon`
+    `sortentity`; vSCSI slot matching.
+  - Never-run lists now cover `emgr -C`, `bootlist -i`/`-f`, `fcstat -z`/`-d`,
+    `entstat -reset`/`-r`, `errlog -rm`, `iostat -z`, vendor multipath change forms,
+    `clmgr verify` in any form, `migwpar` and 12 Storage Scale commands.
+  - Unconfirmed statements are marked *(verify)*.
 - **Hung and slow hosts.** `aix-mcp collect` stops asking a host after its first timeout or
   SSH failure, has a total time budget per host (`--host-budget`, 300 s), backs off hosts that
   keep failing (10 min doubling to 4 h; a single-host run never backs off), takes a lock so

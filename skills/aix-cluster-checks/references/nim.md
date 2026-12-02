@@ -1,6 +1,6 @@
 # NIM: read-only checks
 
-Sources: IBM Redbook SG24-7296 NIM from A to Z (AIX 5.3 era; state strings still current) and
+Sources: IBM Redbook SG24-7296 NIM from A to Z (AIX 5.3 era; state strings assumed unchanged on AIX 7.2/7.3 *(verify)*) and
 SG24-8453 (AIX 7.2 NIM objects). Paraphrased. Run as root on the NIM master unless noted.
 
 ## Minimum set (master)
@@ -40,14 +40,19 @@ read-only, but do not turn its output into advice.
 - `Cstate_result`: `success` or `reset` are normal; anything else medium.
 - `Mstate` (`currently running`, `not running`): the book warns it can be wrong. Never alert
   on Mstate alone (low).
-- `sync_required = yes` after an alternate-master takeover: medium.
+- `sync_required = yes` together with a recent alternate-master takeover and an unexpected
+  `current_master`: medium (the client or alternate master was not updated, SG24-7296 p.153).
+  On its own it is common where an alternate master exists (the book shows it on healthy
+  clients, SG24-7296 p.31): info.
 - Networks: `Nstate = ready for use` is healthy.
 
 ## 4. Resources
 
 - Every resource needs `Rstate = ready for use` (medium; **high** if an install is planned).
-- SPOT (`lsnim -l <spot>`): `Rstate_result = success`, `oslevel_r`. A SPOT older than the mksysb
-  you plan to install does not work (newer is fine): **high** for that install.
+- SPOT (`lsnim -l <spot>`): `Rstate_result = success`, `oslevel_r`. The SPOT and the mksysb should be at
+  the same level (SG24-7296 p.473). An older SPOT gives warning 0042-360 and the install may
+  fail: **high** for that install (SG24-7296 p.405-407). A newer SPOT works, but it updates the
+  installed system to the SPOT level and needs an lpp_source allocated (SG24-7296 p.38-40).
 - lpp_source: `simages = yes` if it is meant for BOS installs (medium if missing).
 - Content views that are allowed (they only display): `nim -o showres <resource>`,
   `nim -o lslpp <object>`, `nim -o fix_query <spot|client>`,

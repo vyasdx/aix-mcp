@@ -34,8 +34,25 @@ Written from IBM Redbooks, paraphrased, never copied: SG24-8062 PowerVM Best Pra
 SG24-7940 PowerVM Introduction and Configuration, SG24-7590 PowerVM Managing and Monitoring,
 SG24-8453 AIX Enhancements and Modernization, SG24-7739 PowerHA SystemMirror for AIX Cookbook,
 SG24-7296 NIM from A to Z, GC28-3197 Spectrum Scale 5.1.1 Command and Programming Reference,
-SG24-8254 IBM Spectrum Scale, REDP-5254 Implementing IBM Spectrum Scale. Thresholds marked
+SG24-8254 IBM Spectrum Scale, REDP-5254 Implementing IBM Spectrum Scale. Where the books are
+silent, IBM's own product documentation is cited as "IBM docs". Thresholds marked
 *(site rule)* come from field practice, not from IBM. aix-mcp is not affiliated with IBM.
+
+**Checked against the books (December 2026).** Every technical statement in every skill was
+compared with the source passages, about 440 claims in all. Citations now give the PDF page,
+for example "(SG24-7590 p.85)". The check corrected the statements the books contradict or
+qualify:
+- the `vmstat` wait queue is `b`, not the run queue `r`;
+- a JFS (not JFS2) shrink limit;
+- `fc_err_recov` defaults on virtual FC;
+- SEA sharing mode;
+- the CAA repository-loss behaviour;
+- AIX `find` and `du` syntax.
+
+It also added state-changing command forms to the never-run lists, including `emgr -C`,
+`bootlist -i`, `fcstat -z`, `entstat -reset`, `errlog -rm`, vendor multipath `set`/`restore`
+and 12 Storage Scale commands. A statement neither the books nor IBM docs confirm is marked
+*(verify)*.
 
 ## Try them
 
@@ -81,9 +98,13 @@ client (link counters `-1`); `fuser -d` for deleted-open files (no `lsof` in bas
 `lparstat -i`/`-m`/`-c`, `vmstat -v`, `svmon -G`, `lsps -a`/`-s`, `mpstat -s`, `iostat -D`,
 `smtctl`; WPAR flags and state letters from `man lswpar`.
 
+**Confirmed from the books, not yet run in the lab:** VIOS `lsmap -npiv`/`-all`, `lsnports`,
+`chkdev -dev -verbose`, `viostat -extdisk` and SEA `entstat` output (SG24-7940, SG24-7590);
+`lsvg` quorum off shows `QUORUM: 1 (Disabled)` (SG24-7739 p.624); `mmhealth` runs on AIX but
+monitors only the GPFS component there (IBM docs); `lsmpio -af` (IBM docs).
+
 **Still marked *(verify)*, help wanted from anyone with these systems:**
-- VIOS: `chkdev` flags, `lsmap`, `lsnports`, `viostat`, SEA `entstat` output (no VIOS access on PowerVS).
 - PowerHA 7.3 differences from 7.2.7 (state names, `clRGinfo` flags, `clmgr query` classes).
-- Storage Scale on AIX, including whether `mmhealth` runs there.
-- NIM master output (`lsnim` states on 7.3), real WPAR output layout, how `lsvg` shows quorum *off*,
-  `lsmpio -af`.
+- NIM state strings on AIX 7.2/7.3, real WPAR output layout.
+- VIOS output on a real dual-VIOS system (no VIOS access on PowerVS).
+- Each skill's remaining *(verify)* items (34 in all).

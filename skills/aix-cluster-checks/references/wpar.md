@@ -8,7 +8,7 @@
 
 | Command | Read |
 |---|---|
-| `lswpar` | Name, State, Type, Hostname, Directory *(verify layout)*. No output when no WPARs exist |
+| `lswpar` | Name, State, Type, Hostname, Directory, RootVG WPAR (IBM docs) *(verify layout)*. No output when no WPARs exist *(verify)* |
 | `lswpar -c` | Colon form: `name:state:type:hostname:directory` |
 | `lswpar -s B` | Only WPARs in one state (letters below; several allowed) |
 | `lswpar -L <name>` | Full detail for one WPAR |
@@ -17,8 +17,8 @@
 | `lswpar -R <name>` | Resource controls |
 | `lswpar -D <name>`, `-G`, `-S` | Devices, general, security privileges |
 | `uname -W` | WPAR id; 0 means you are in the global environment |
-| `df -g` | WPAR file systems appear under `/wpars/<name>` |
-| `errpt \| head -50` | WPAR start failures are logged in the global environment |
+| `df -g` | WPAR file systems appear under `/wpars/<name>` by default (the `mkwpar -d` default, IBM docs) |
+| `errpt \| head -50` | WPAR start failures are logged in the global environment *(verify)* |
 
 ## States (from `man lswpar`, AIX 7.3 TL4)
 
@@ -35,9 +35,12 @@
 | B | Broken | high (**page now** if production) |
 | E | Error | high |
 
-Types: S = system WPAR, A = application WPAR.
+Types: S = system WPAR, A = application WPAR, L = versioned system WPAR (AIX 5.2/5.3 runtime).
+C = checkpointable is a `-t` filter, not a separate type, and needs extra software (IBM docs,
+`lswpar`).
 
 ## Never run
 
 `mkwpar`, `startwpar`, `stopwpar`, `rebootwpar`, `rmwpar`, `chwpar`, `wparexec`, `savewpar`,
-`restwpar`, `syncwpar`, `syncroot`, `movewpar`, and `clogin` (interactive login into a WPAR).
+`restwpar`, `syncwpar`, `syncroot`, `movewpar`, `migwpar`, and `clogin` (interactive login into
+a WPAR).

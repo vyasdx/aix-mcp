@@ -16,7 +16,7 @@ evidence, and to write a clean hand-off for a senior administrator. It never cha
 2. **Commands for a human** come only from the read-only lists in these skills. Copy them exactly;
    do not invent flags. Items marked *(verify)* are not yet confirmed on a lab system: say so.
 3. **Say how old the evidence is.** Every aix-mcp answer has `evidence_age_hours`. Quote it.
-   Older than 24 hours: say the picture may be stale.
+   Older than 24 hours *(site rule)*: say the picture may be stale.
 4. **Evidence must be newer than the problem.** When an alert, ticket or user gives a start
    time, compare it with `collected_at` (UTC). If the evidence was collected *before* the problem
    started, say "this evidence predates the problem", do not call the host healthy, and ask for a
