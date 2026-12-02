@@ -52,6 +52,9 @@ def main(argv: list[str] | None = None) -> int:
     co.add_argument("--quick", action="store_true", help="storage quick (no disk size, no fcstat)")
     co.add_argument("--perf-days", type=int, default=7, help="days of performance history (0: none)")
     co.add_argument("--no-storage", action="store_true")
+    co.add_argument("--keep-days", type=int, default=14,
+                    help="days of older runs kept in <host>/history for aix_changes, and of "
+                         "performance files (default 14; 0 keeps everything)")
 
     st = sub.add_parser("status", help="collection status and host health of every host")
     st.add_argument("directory", nargs="?")
@@ -83,7 +86,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             results = collect(cfg, read_targets(a.targets), Path(a.evidence_dir), a.parallel,
                               a.quick, a.perf_days, not a.no_storage,
-                              backoff=False if a.no_backoff else None)
+                              backoff=False if a.no_backoff else None,
+                              keep_days=a.keep_days)
         except CollectLocked as e:
             print(f"not started: {e}", file=sys.stderr)
             return 3

@@ -32,15 +32,46 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ToolAnnotations
 
 from . import __version__
+from .changes import host_changes
 from .findings import SEVERITY_ORDER, all_findings
 from .models import (
-    CollectionPage, CollectionStatus, DiskPaths, Finding, FindingsPage, HealthPage,
-    HostHealth, HostInfo, HostsPage, HostStorage, LparIdentity, MissingCheck, MissingPage,
-    PathsPage, PerfDaySummary, PerfFinding, PerfFindingsPage, PerfPage, PerfRank,
-    PerfRankMetric, PerfRankPage, Section, Severity,
+    Change,
+    ChangeCategory,
+    ChangesPage,
+    CollectionPage,
+    CollectionStatus,
+    DiskPaths,
+    Finding,
+    FindingsPage,
+    HealthPage,
+    HostHealth,
+    HostInfo,
+    HostsPage,
+    HostStorage,
+    LparIdentity,
+    MissingCheck,
+    MissingPage,
+    PathsPage,
+    PerfDaySummary,
+    PerfFinding,
+    PerfFindingsPage,
+    PerfPage,
+    PerfRank,
+    PerfRankMetric,
+    PerfRankPage,
+    Section,
+    Severity,
 )
 from .perf import parse_nmon_file, perf_findings, summarise
-from .records import Collection, load_dir, to_dict
+from .records import (
+    Collection,
+    history_index,
+    iter_files,
+    load_dir,
+    parse_file,
+    read_header,
+    to_dict,
+)
 from .status import DEFAULT_STALE_HOURS, load_state
 from .status import compute as status_compute
 from .status import counts as status_counts
@@ -59,6 +90,9 @@ intervals: aix_perf_top ranks the estate, aix_perf_summary covers one host.
 Two separate status views, red first: aix_collection_status (did we get good data
 from each host?) and aix_host_health (what does the data say?). A host whose
 health is unknown has no fresh evidence: never call it healthy.
+aix_changes lists what changed before each host's newest collection (frame moves,
+AIX/VIOS level, disks, filesystems, adapters, entitlement, virtual CPUs, memory). A host
+in hosts_without_history has nothing to compare with: its changes are unknown.
 """
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
@@ -124,12 +158,17 @@ class Evidence:
         self.stamp: tuple[int, float] | None = None
         self._hosts: dict[str, Collection] = {}
         self._perf: dict[str, list[dict[str, Any]]] = {}
+        self._history: dict[str, list[tuple[str, Path]]] = {}
+        self._cache: dict[tuple[str, Path], Collection] = {}
 
-    def _files(self, pattern: str) -> list[Path]:
-        return list(self.directory.rglob(pattern)) if self.directory.is_dir() else []
+    def _files(self, *suffixes: str) -> list[Path]:
+        # never walks history/ folders: older runs are read only by aix_changes
+        return iter_files(self.directory, suffixes) if self.directory.is_dir() else []
 
     def _current_stamp(self) -> tuple[int, float]:
-        files = self._files("*.kh") + self._files("*.nmon.csv") + self._files("*.nmon")
+        # a collection always writes a new current file before it moves the old one to
+        # history/, so this stamp also changes when the history does
+        files = self._files(".kh", ".nmon.csv", ".nmon")
         return len(files), max((f.stat().st_mtime for f in files), default=0.0)
 
     def _refresh(self) -> None:
@@ -137,8 +176,10 @@ class Evidence:
         if stamp == self.stamp:
             return
         self._hosts = load_dir(self.directory) if self.directory.is_dir() else {}
+        self._history = history_index(self.directory) if self.directory.is_dir() else {}
+        self._cache = {}
         perf: dict[str, dict[str, dict[str, Any]]] = {}
-        for p in sorted(self._files("*.nmon.csv") + self._files("*.nmon")):
+        for p in self._files(".nmon.csv", ".nmon"):
             day = parse_nmon_file(p)
             # files pulled by `aix-mcp collect` live in <evidence>/<host>/perf/
             host = p.parent.parent.name if p.parent.name == "perf" else (day.host or p.stem)
@@ -168,6 +209,18 @@ class Evidence:
                 raise ValueError(f"no performance history for host {host!r}")
             return {host: self._perf[host][-days:]}
         return {h: v[-days:] for h, v in sorted(self._perf.items())}
+
+    def history(self, host: str) -> list[tuple[str, Path]]:
+        self._refresh()
+        return self._history.get(host, [])
+
+    def older_run(self, path: Path, whole: bool) -> Collection:
+        """An older run from history/: the whole file for the baseline, only the header
+        for the runs in between. History files never change, so they are cached."""
+        key = ("full" if whole else "head", path)
+        if key not in self._cache:
+            self._cache[key] = parse_file(path) if whole else read_header(path)
+        return self._cache[key]
 
     def host(self, name: str) -> Collection:
         if not _HOST_RE.match(name or ""):
@@ -454,6 +507,47 @@ def build_server(evidence_dir: str | Path, audit_log_path: str | None = None,
             return paged(PerfFindingsPage, items, "aix_perf_findings", args, limit, cursor,
                          len(per_host))
         return run(ctx, "aix_perf_findings", args, go)
+
+    @mcp.tool(annotations=READ_ONLY)
+    def aix_changes(ctx: Context, host: str | None = None, since_hours: float = 24,
+                    category: ChangeCategory | None = None, limit: int = DEFAULT_LIMIT,
+                    cursor: str | None = None) -> ChangesPage:
+        """What changed in the `since_hours` before each host's newest collection: moves
+        to another frame (LPM or a restart elsewhere), partition id, AIX and VIOS level,
+        disks and filesystems added, removed or resized, adapters, and entitlement,
+        virtual CPUs and memory from the daily performance history. Whole estate when
+        host is omitted. Compares with older runs kept by `aix-mcp collect --keep-days`;
+        hosts with no older run are in hosts_without_history (unknown, not unchanged)."""
+        args = {"host": host, "since_hours": since_hours, "category": category, "limit": limit}
+
+        def go():
+            if not 1 <= since_hours <= 24 * 92:
+                raise ValueError("since_hours must be between 1 and 2208 (92 days)")
+            cols = ev.select(host)
+            perf = ev.perf_days(None, 92)
+            items, changed, unchanged, no_hist = [], 0, 0, []
+            for c in cols:
+                r = host_changes(c, ev.history(c.host), perf.get(c.host, []), since_hours,
+                                 lambda p: ev.older_run(p, False),
+                                 lambda p: ev.older_run(p, True))
+                found = [x for x in r["changes"] if category is None or x["category"] == category]
+                if r["baseline_at"] is None:
+                    no_hist.append(c.host)
+                if found:
+                    changed += 1
+                elif r["baseline_at"] is not None:
+                    unchanged += 1
+                age = _age_hours(c.collected_at)
+                items += [Change(host=c.host, collected_at=c.collected_at, evidence_age_hours=age,
+                                 baseline_at=r["baseline_at"], **x) for x in found]
+            note = None
+            if no_hist:
+                note = (f"{len(no_hist)} host(s) have no older collection to compare with; "
+                        "their changes are unknown. History builds up as `aix-mcp collect` runs.")
+            return paged(ChangesPage, items, "aix_changes", args, limit, cursor, len(cols),
+                         note=note, since_hours=since_hours, hosts_changed=changed,
+                         hosts_unchanged=unchanged, hosts_without_history=no_hist[:200])
+        return run(ctx, "aix_changes", args, go)
 
     def status_rows():
         perf = {h: days[-1] for h, days in ev.perf_days(None, 1).items() if days}

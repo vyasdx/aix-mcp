@@ -173,6 +173,9 @@ Then ask: *"Which disks are running on fewer paths than they should?"* or *"Was 
 | `aix_perf_summary` | How a host looked each day: CPU busy, physc against entitlement and VPs, run queue, memory, paging, busiest disks (avg, p95, max) | host |
 | `aix_perf_top` | The top LPARs by one metric, e.g. physc p95, time over entitlement or paging space | estate |
 | `aix_perf_findings` | CPU at the VP ceiling, run queue, paging I/O, %comp, busy disks, and very low use (a rightsizing hint) | host or estate |
+| `aix_collection_status` | Did we get good data from each host? Red, amber, green, with reasons | host or estate |
+| `aix_host_health` | What does the data say about each host? Red, amber, unknown, green | host or estate |
+| `aix_changes` | What changed since the previous collections: frame moves (LPM), AIX/VIOS level, disks, filesystems, adapters, entitlement, virtual CPUs, memory. Hosts with no history are listed as unknown | host or estate |
 
 Every tool has a typed **output schema**, a `schema_version`, `evidence_age_hours`, a `limit`
 (default 100, max 1000) and an opaque `next_cursor`. Estate-wide questions are filtered on the

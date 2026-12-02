@@ -2,7 +2,7 @@
 
 The aix-mcp tools say **what** can be asked. These skills say **how an experienced AIX admin
 works**: what to check first, how to read the answer, how serious it is, who owns it, and what
-must never be run. Every skill is **read-only**: L1/L2 checking and correlation only.
+must never be run. Every skill is **read-only**: checking and correlation for system administrators, nothing that changes the system.
 
 Each skill is a folder with a `SKILL.md` (the [Agent Skills](https://agentskills.io) format) and
 optional `references/` files that the AI opens only when it needs them.
@@ -14,6 +14,7 @@ optional `references/` files that the AI opens only when it needs them.
 | [aix-vios-check](aix-vios-check/SKILL.md) | VIOS: NPIV login state, fabric readiness, vSCSI maps, client ↔ VIOS ↔ port correlation, dual-VIOS, SEA failover |
 | [aix-performance-triage](aix-performance-triage/SKILL.md) | "Server is slow", CPU vs entitlement and VP ceiling, run queue, memory and paging, disk busy, right-sizing |
 | [aix-filesystem-full](aix-filesystem-full/SKILL.md) | Full or filling filesystems, inodes, deleted-but-open files, VG headroom, owner |
+| [aix-daily-changes](aix-daily-changes/SKILL.md) | Morning inventory and change report: frame moves (LPM), AIX/VIOS level changes, TL/SP spread, disks and filesystems added, removed or resized, entitlement, virtual CPU and memory changes |
 | [aix-cluster-checks](aix-cluster-checks/SKILL.md) | PowerHA SystemMirror, IBM Storage Scale (GPFS), NIM and WPAR status checks with exact read-only commands |
 
 ## Rules every skill follows
@@ -60,6 +61,7 @@ Then ask, for example:
 - "Is vios-01 healthy? Are all NPIV clients logged in?"
 - "/var is full on host-01. What do I do?"
 - "Give me the read-only commands to check a PowerHA cluster and tell me what to look for."
+- "What changed across the estate since yesterday? Did any LPAR move frames?"
 
 **Claude apps.** Zip each skill folder (the zip must contain the folder with `SKILL.md`) and
 upload it under Settings → Capabilities → Skills, with aix-mcp connected as an MCP server.

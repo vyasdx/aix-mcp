@@ -8,8 +8,8 @@ description: Read-only investigation of a full or filling AIX filesystem (JFS2 o
 ## Ground rules
 
 Read-only. Never suggest `rm`, `mv`, truncation, `compress`/`gzip`, `chfs` (any form),
-`defragfs`, `fuser -k`, `kill`, or restarting an application as an L1 action. Cleanup follows
-an approved runbook for a **named** directory, done by its owner; extensions are L2 changes with
+`defragfs`, `fuser -k`, `kill`, or restarting an application as a first-check action. Cleanup follows
+an approved runbook for a **named** directory, done by its owner; extensions are senior administrator changes with
 approval. State `evidence_age_hours`: a filesystem can fill in minutes, so old evidence may be
 wrong in either direction. If the problem started after `collected_at`, the evidence predates it: say so, never call it healthy, and ask for `aix-mcp collect <host>` (rule 4 in **aix-health-check**).
 
@@ -20,7 +20,7 @@ wrong in either direction. If the problem started after `collected_at`, the evid
 2. `aix_host_storage(host, sections=["filesystems","mounts"])`: size, free, used %, and the mount
    class (local, NFS, GPFS, ...). Remote mounts (NFS, CIFS) are full on the **server**, not here.
 3. Same filesystem alerted before? Check earlier tickets: more than 3 alerts in 30 days *(site
-   rule)* is a capacity design problem, not an L1 ticket.
+   rule)* is a capacity design problem, not a routine ticket.
 
 ## Step 2: how serious
 
@@ -55,22 +55,24 @@ to the alerted directory and stop if the host is already slow.
 | Pattern | Meaning | Owner |
 |---|---|---|
 | Growth in a known log or temp directory with a cleanup runbook | Routine | Runbook owner runs the approved cleanup |
-| `df` full but `du` adds up to much less | A deleted file still held open by a process: space returns only when the process closes it or restarts | Application owner restarts with approval. L1 cannot act |
+| `df` full but `du` adds up to much less | A deleted file still held open by a process: space returns only when the process closes it or restarts | Application owner restarts with approval. The checking administrator cannot act |
 | Inodes exhausted, blocks free | Many small files | Application owner |
-| VG has free PPs | Extension possible | L2 change with approval |
-| VG has no free PPs | Needs storage | Storage request, L2 |
-| Repeat alerts | Capacity design | Problem record, L3 |
+| VG has free PPs | Extension possible | Senior administrator change with approval |
+| VG has no free PPs | Needs storage | Storage request, senior administrator |
+| Repeat alerts | Capacity design | Problem record, capacity planning |
 
 **A full `/var` has side effects** (seen on an AIX 7.3 lab LPAR): the error log records
 `J2_FS_FULL`, and the AIX performance recorder (`topasrec`, started once at boot from the
 `xmdaily` inittab entry) stops writing to `/var/perf/daily` and does **not** restart until the
 next reboot. Check with `ps -ef | grep [t]opasrec` and `ls -lt /var/perf/daily | head -3`. After
-`/var` is fixed, L2 restarts it with the exact command line from `lsitab xmdaily`. Until then
+`/var` is fixed, a senior administrator restarts it with the exact command line from `lsitab xmdaily`. Until then
 aix-mcp's performance history has a gap.
 
-JFS2 notes (SG24-8453): JFS2 can grow online but not shrink; on a mirrored VG a new or extended
-LV is not automatically mirrored, so check `lsvg -l` (PPs = 2 × LPs) after any L2 extension.
-Reclaiming thin-provisioned space and defragmenting are changes.
+JFS2 notes: JFS2 can grow online and, since AIX 5.3, shrink online; both are changes, and a
+filesystem that got smaller was changed on purpose. Extending a mirrored LV extends every copy,
+but a *new* LV in a mirrored VG has one copy unless it was created with more, so check
+`lsvg -l` (PPs = 2 × LPs) after a new LV is added. Reclaiming thin-provisioned space and
+defragmenting are changes.
 
 ## Step 5: report
 

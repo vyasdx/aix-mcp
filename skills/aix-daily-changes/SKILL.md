@@ -1,0 +1,97 @@
+---
+name: aix-daily-changes
+description: Read-only morning inventory and change report for an AIX estate with aix-mcp. Use for "what changed since yesterday", "daily inventory", "morning change report", "did any LPAR move frames", live partition mobility (LPM) or remote restart detection, AIX or VIOS level changes after patching, technology level (TL) and service pack (SP) spread, disks or filesystems added, removed or resized, and entitlement, virtual CPU or memory changes. Separates expected changes from ones that need checking, names an owner for each, and says which hosts have no history to compare.
+---
+
+# Daily inventory and change report (read-only)
+
+aix-mcp keeps older collections in each host's `history/` folder (`aix-mcp collect
+--keep-days`, usually 7 or 14). `aix_changes` compares the newest collection with them in code
+and returns only what changed. This skill turns that into a morning report a system
+administrator can act on. It never changes anything.
+
+## Ground rules
+
+1. **Read-only.** The never-run list in **aix-health-check** applies. A change that looks wrong is
+   reported with its evidence; it is never undone from here.
+2. **State the window.** Every change has `baseline_at` and `collected_at`: the two collections
+   compared. The window is the `since_hours` *before each host's newest collection*, so quote
+   `evidence_age_hours` too. If the newest collection is old, the report is about that time, not
+   about this morning. If something happened after `collected_at`, the evidence predates it: say
+   so and ask for a fresh pull (`aix-mcp collect <host>`).
+3. **No history is not "no change".** Hosts in `hosts_without_history` have nothing to compare
+   with. List them as *unknown*. Hosts in red collection status are also unknown for today.
+4. **A change is a fact, not a fault.** Most changes are planned. Match each one to a change
+   record before calling it unexpected; if you cannot see change records, say "check against the
+   change calendar" instead of guessing.
+5. History older than 24 hours keeps one collection per day, so short-lived changes on earlier
+   days can be missed. Interim fixes (`emgr -l`) and APARs are not collected yet: say patch
+   level is known only to TL and SP (`oslevel -s`).
+
+## Steps
+
+1. `aix_collection_status()`: note red hosts (no fresh data).
+2. `aix_changes(since_hours=24)` for the estate; follow `next_cursor` until done. For a weekly
+   view use `since_hours=168`. Filter with `category` (`frame`, `os`, `disk`, `filesystem`,
+   `adapter`, `cpu`, `memory`) when the question is narrow.
+3. `aix_list_hosts()`: AIX level of every host, for the estate picture (count hosts per TL/SP;
+   VIOS pairs should run the same `ioslevel`).
+4. Classify each change with the table below, then check the follow-ups.
+5. Write the report in the format at the end.
+
+## Classify
+
+| Change | Usually means | Severity | Owner |
+|---|---|---|---|
+| `frame_move` | LPM or remote restart. Planned for frame maintenance or balancing | **info** with a change record; **medium** without one; **high** with path or NPIV findings after the move | Power platform team |
+| `partition_id` | Comes with a frame move; alone, the partition was recreated | **low**; **medium** alone | Power platform team |
+| `oslevel` / `ioslevel` | Update or patch applied | **info** if planned; **medium** if unplanned or one VIOS of a pair differs | AIX team / VIOS team |
+| `disk_added`, `disk_resized` (grew), `filesystem_added`, `filesystem_resized` (grew) | Capacity added | **info**; record it | Storage team / application owner |
+| `disk_removed` | LUN unmapped or disk deleted | **high** if the summary says it was in a volume group, else **medium** | Storage team |
+| `disk_vg` | Disk added to or taken out of a volume group | **low**; **medium** if taken out of rootvg | AIX team |
+| `filesystem_removed`, filesystem shrank | Deliberate change | **medium** without a change record | Application owner |
+| `adapter_added` / `adapter_removed` | DLPAR or a frame move | **medium** if an FC adapter was removed (path redundancy) | VIOS team |
+| `entitled`, `virtual_cpus`, `memory` | DLPAR or profile change | **info** if it grew; **medium** if it shrank on production | Capacity owner |
+
+## Follow-ups that matter
+
+- **After any frame move:** `aix_path_health(host)` should show every disk with its normal number
+  of Enabled paths; on the VIOS of the new frame, NPIV clients logged in (**aix-vios-check**).
+  Then `aix_perf_summary(host, days=3)`: the same entitlement, and is the new frame's pool busy?
+  (**aix-performance-triage**). A move with lost paths is a storage problem first.
+- **After an OS or VIOS level change:** `aix_findings(host)` and `aix_missing_checks(host)`:
+  updates can reset device attributes or leave services stopped. For VIOS, both of a pair should
+  end on the same level; one left behind is a finding.
+- **Estate TL/SP spread:** hosts more than one TL behind the most common level are candidates for
+  the patch plan. Report counts, not judgement on why.
+- **Disk removed:** confirm with the storage team before anything else; `aix_findings(host)`
+  shows whether the volume group lost a PV.
+
+## Report format
+
+```
+AIX DAILY CHANGES   window: 24 h before each host's newest collection   generated: <time>
+Coverage: <N> hosts compared, <n> changed, <n> unchanged, <n> unknown (no history or no fresh data)
+
+NEEDS CHECKING (highest first)
+  <severity>  <host>  <change summary>  seen <seen_at>  owner: <team>  reason: <why>
+EXPECTED / RECORD ONLY
+  <host>  <change summary>  seen <seen_at>
+ESTATE LEVELS
+  AIX <TL-SP>: <n> hosts ... ; VIOS pairs on different levels: <list or none>
+UNKNOWN
+  <hosts without history or fresh data, and why>
+Not collected: interim fixes and APARs (TL/SP only).
+```
+
+## Example
+
+> "What changed overnight?"
+> 1. `aix_collection_status()`: 2 hosts red, so their changes are unknown.
+> 2. `aix_changes(since_hours=24)`: host-01 moved from frame 02SYN0002 to 02SYN0001, AIX
+>    7300-03-02 to 7300-04-01, hdisk1 and /data01 grew. Baseline 20261119T101500Z, collected
+>    20261120T101500Z.
+> 3. Frame move and update together look like a planned update with an evacuation: check the
+>    change calendar. `aix_path_health("host-01")` shows hdisk1 with a Failed path, so the
+>    move is **high** until the storage team confirms (route to **aix-storage-paths**).
+> 4. Report with the format above; vios-01 listed under UNKNOWN (no history yet).

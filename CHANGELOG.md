@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **What changed.** `aix-mcp collect` keeps older runs in `<host>/history/` for `--keep-days`
+  (default 14; one run per day after 24 hours) and prunes performance files after the same
+  time. The new tool `aix_changes` compares each host's newest collection with that history:
+  frame moves (LPM or remote restart), partition id, AIX and VIOS level, disks and filesystems
+  added, removed or resized, adapters, and entitlement, virtual CPUs and memory from the daily
+  performance history. Hosts with no history are listed as unknown, never as unchanged. The
+  differences are computed in code; the server never walks the history folders except to
+  answer this tool.
+- Skill `aix-daily-changes`: morning inventory and change report. Skills now name roles
+  (system administrator, senior administrator, owning team) instead of support tiers.
+- Fixed the JFS2 note in `aix-filesystem-full`: JFS2 can shrink online since AIX 5.3, and an
+  extended mirrored LV keeps its copies; a new LV is the one to check.
 - **Hung and slow hosts.** `aix-mcp collect` stops asking a host after its first timeout or
   SSH failure, has a total time budget per host (`--host-budget`, 300 s), backs off hosts that
   keep failing (10 min doubling to 4 h; a single-host run never backs off), takes a lock so
@@ -23,7 +35,7 @@
   read as healthy.
 - Six read-only skills (Agent Skills format) in `skills/`: `aix-health-check`,
   `aix-storage-paths`, `aix-vios-check`, `aix-performance-triage`, `aix-filesystem-full`,
-  `aix-cluster-checks`. They guide L1/L2 checks and correlation with the aix-mcp tools, give
+  `aix-cluster-checks`. They guide first checks and correlation with the aix-mcp tools, give
   exact read-only commands for areas the tools do not collect yet, and list what must never
   be run. `tests/test_skills.py` checks front matter, tool and finding names, and links.
 

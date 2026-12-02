@@ -5,7 +5,8 @@ MCP tool: the MCP server keeps holding no keys and only reads the evidence direc
 
 For every host it asks the dispatcher for:
   version          -> host name used for the evidence folder
-  storage [quick]  -> one .kh file
+  storage [quick]  -> one .kh file; older runs move to <host>/history (kept --keep-days,
+                      one per day after 24 h) for aix_changes
   perf list / perf day YYMMDD -> nmon-format CSV per day (only days not already stored,
                                  plus today, which is still growing)
 OpenSSH does the transport, with BatchMode and strict host key checking, so it uses your
@@ -35,9 +36,11 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+from .records import HISTORY_DIR, STORAGE_NAME_RE
 
 _TARGET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.:_-]{0,252}$")  # never starts with '-'
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
@@ -48,6 +51,7 @@ RC_SSH_FAILED = 255   # OpenSSH: could not connect or authenticate
 BACKOFF_BASE = 600    # seconds before the first retry of a failing host
 BACKOFF_MAX = 4 * 3600
 LOCK_STALE = 2 * 3600
+DEFAULT_KEEP_DAYS = 14  # history of older runs; clients usually ask for 7 or 14
 
 
 class CollectLocked(RuntimeError):
@@ -90,6 +94,59 @@ def _write_atomic(path: Path, data: bytes) -> None:
     os.replace(tmp, path)
 
 
+def _ts(collected_at: str) -> datetime:
+    return datetime.strptime(collected_at, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+
+
+def rotate(hdir: Path, keep_days: int, now: datetime | None = None) -> dict[str, int]:
+    """Keep only the newest storage run in ``hdir``; older runs go to ``hdir/history``.
+
+    History keeps every run of the last 24 hours, then the newest run of each UTC day,
+    and nothing older than ``keep_days`` (0 keeps everything). Every step renames or
+    deletes one whole file, so the MCP server never sees a half-written or missing run:
+    the new run is already in place (atomic write) before the previous one moves.
+    """
+    now = now or _now()
+    runs = sorted((m["ts"], p) for p in hdir.glob("*_storage_*.kh")
+                  if (m := STORAGE_NAME_RE.match(p.name)))
+    hist = hdir / HISTORY_DIR
+    moved = removed = 0
+    for _, p in runs[:-1]:
+        hist.mkdir(exist_ok=True)
+        try:
+            os.replace(p, hist / p.name)  # same filesystem: atomic rename
+            moved += 1
+        except FileNotFoundError:
+            pass  # a parallel single-host run already moved it
+    if keep_days > 0 and hist.is_dir():
+        kept_day: set[str] = set()
+        hist_runs = sorted(((m["ts"], p) for p in hist.glob("*.kh")
+                            if (m := STORAGE_NAME_RE.match(p.name))), reverse=True)
+        for ts, p in hist_runs:  # newest first
+            age = now - _ts(ts)
+            drop = age > timedelta(days=keep_days) or (
+                age > timedelta(hours=24) and ts[:8] in kept_day)
+            kept_day.add(ts[:8])
+            if drop:
+                p.unlink(missing_ok=True)
+                removed += 1
+    return {"moved_to_history": moved, "history_removed": removed}
+
+
+def prune_perf(pdir: Path, keep_days: int, now: datetime | None = None) -> int:
+    """Delete daily performance files older than ``keep_days`` (0 keeps everything)."""
+    if keep_days <= 0 or not pdir.is_dir():
+        return 0
+    oldest = ((now or _now()) - timedelta(days=keep_days)).strftime("%y%m%d")
+    removed = 0
+    for p in pdir.glob("*.nmon.csv"):
+        m = re.search(r"_(\d{6})\.nmon\.csv$", p.name)
+        if m and m.group(1) < oldest:
+            p.unlink(missing_ok=True)
+            removed += 1
+    return removed
+
+
 def _append_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as f:
@@ -122,12 +179,13 @@ def ssh_verb(cfg: SshConfig, target: str, verb: str,
 
 
 def collect_host(cfg: SshConfig, target: str, evidence: Path, quick: bool = False,
-                 perf_days: int = 7, storage: bool = True) -> dict[str, Any]:
+                 perf_days: int = 7, storage: bool = True,
+                 keep_days: int = DEFAULT_KEEP_DAYS) -> dict[str, Any]:
     """Pull one host. Stops at the first timeout or connection failure."""
     t0 = time.monotonic()
     deadline = t0 + cfg.host_budget
     res: dict[str, Any] = {"target": target, "host": None, "storage": None,
-                           "perf_days": [], "errors": [], "stopped": None}
+                           "perf_days": [], "errors": [], "stopped": None, "history": None}
 
     def call(verb: str) -> tuple[int, bytes, str] | None:
         left = deadline - time.monotonic()
@@ -180,6 +238,7 @@ def collect_host(cfg: SshConfig, target: str, evidence: Path, quick: bool = Fals
             f = hdir / f"{host}_storage_{m.group(1)}.kh"
             _write_atomic(f, text.encode("utf-8"))
             res["storage"] = f.name
+            res["history"] = rotate(hdir, keep_days)
         else:
             res["errors"].append(f"storage: rc={rc} {err or 'no records'}")
 
@@ -209,6 +268,7 @@ def collect_host(cfg: SshConfig, target: str, evidence: Path, quick: bool = Fals
                     res["perf_days"].append(d)
                 else:
                     res["errors"].append(f"perf day {d}: rc={rc} {err}")
+            prune_perf(pdir, max(keep_days, perf_days) if keep_days > 0 else 0)
     return finish()
 
 
@@ -281,7 +341,8 @@ def _backoff_until(st: dict[str, Any]) -> float:
 
 def collect(cfg: SshConfig, targets: list[str], evidence: Path, parallel: int = 16,
             quick: bool = False, perf_days: int = 7, storage: bool = True,
-            backoff: bool | None = None, status: bool = True) -> list[dict[str, Any]]:
+            backoff: bool | None = None, status: bool = True,
+            keep_days: int = DEFAULT_KEEP_DAYS) -> list[dict[str, Any]]:
     """Collect from targets in parallel. backoff=None: on for multi-host runs, off for
     a single host (an engineer refreshing one host by hand)."""
     evidence.mkdir(parents=True, exist_ok=True)
@@ -298,14 +359,16 @@ def collect(cfg: SshConfig, targets: list[str], evidence: Path, parallel: int = 
             st = state.get(t, {})
             if backoff and now < _backoff_until(st):
                 skipped.append({"target": t, "host": st.get("host"), "storage": None,
-                                "perf_days": [], "errors": [], "status": "skipped",
+                                "perf_days": [], "history": None, "errors": [],
+                                "status": "skipped",
                                 "stopped": f"backed off after {st.get('fails')} failed runs; "
                                            f"last error: {st.get('last_error')}", "secs": 0})
             else:
                 todo.append(t)
         with ThreadPoolExecutor(max_workers=max(1, min(parallel, 64))) as pool:
             done = list(pool.map(
-                lambda t: collect_host(cfg, t, evidence, quick, perf_days, storage), todo))
+                lambda t: collect_host(cfg, t, evidence, quick, perf_days, storage, keep_days),
+                todo))
         # update per-target state (re-read: a manual refresh may have run meanwhile)
         state = load_state(evidence)
         for r in done:
@@ -339,8 +402,10 @@ def collect(cfg: SshConfig, targets: list[str], evidence: Path, parallel: int = 
            "started": _iso(started), "finished": _iso(finished),
            "secs": round((finished - started).total_seconds(), 1),
            "targets": len(targets), "parallel": parallel, "quick": quick,
-           "perf_days": perf_days, "storage": storage, "backoff": backoff, "counts": counts}
-    keys = ("target", "host", "status", "storage", "perf_days", "errors", "stopped", "secs")
+           "perf_days": perf_days, "storage": storage, "backoff": backoff,
+           "keep_days": keep_days, "counts": counts}
+    keys = ("target", "host", "status", "storage", "perf_days", "history", "errors", "stopped",
+            "secs")
     rows = [run] + [{"event": "collect_host", "run_id": run_id, "ts": _iso(finished),
                      **{k: r.get(k) for k in keys}} for r in results]
     _append_jsonl(evidence / "_logs" / "collect.jsonl", rows)

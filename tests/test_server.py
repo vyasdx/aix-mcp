@@ -15,7 +15,7 @@ DATA = Path(__file__).parent / "data"
 TRACE = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 TOOLS = {"aix_list_hosts", "aix_lpar_identity", "aix_findings", "aix_path_health",
          "aix_missing_checks", "aix_host_storage", "aix_perf_summary", "aix_perf_top",
-         "aix_perf_findings", "aix_collection_status", "aix_host_health"}
+         "aix_perf_findings", "aix_collection_status", "aix_host_health", "aix_changes"}
 
 
 def _sc(result):
@@ -100,6 +100,18 @@ async def test_tools_over_stdio(tmp_path):
             assert _sc(await s.call_tool("aix_perf_findings", {"min_severity": "high"}))["total"] == 0
             assert (await s.call_tool("aix_perf_summary", {"host": "vios-01"})).isError
             assert (await s.call_tool("aix_perf_top", {"metric": "nonsense"})).isError
+
+            # changes against the synthetic older run in tests/data/history
+            ch = _sc(await s.call_tool("aix_changes", {}))
+            assert [(i["host"], i["change"]) for i in ch["items"]] == [
+                ("host-01", "frame_move"), ("host-01", "oslevel"),
+                ("host-01", "disk_resized"), ("host-01", "filesystem_resized")]
+            assert ch["items"][0]["baseline_at"] == "20261119T101500Z"
+            assert (ch["hosts_changed"], ch["hosts_unchanged"]) == (1, 0)
+            assert ch["hosts_without_history"] == ["vios-01"] and "unknown" in ch["note"]
+            os_only = _sc(await s.call_tool("aix_changes", {"host": "host-01", "category": "os"}))
+            assert [i["after"] for i in os_only["items"]] == ["7300-04-01-2546"]
+            assert (await s.call_tool("aix_changes", {"since_hours": 0})).isError
 
             # two separate views. The test evidence is days old: collection is red (stale)
             # and health is unknown, never green; the last known findings are still listed.

@@ -88,6 +88,15 @@ The command:
 * writes `<evidence>/<host>/<host>_storage_<UTC>.kh`, `<evidence>/<host>/perf/<host>_<YYMMDD>.nmon.csv`
   and a run report, `<evidence>/last_collect.json`. Files are written to a temporary name and
   renamed, so the MCP server never reads half a file.
+* keeps only the newest storage run next to the host's folder and moves older runs to
+  `<evidence>/<host>/history/`, which `aix_changes` compares against. `--keep-days`
+  (default 14; clients often choose 7 or 14; 0 keeps everything) sets how long history and
+  performance files are kept. History keeps every run of the last 24 hours, then one run per
+  day. Each step is a rename or a delete of a whole file, and the new run is in place before
+  the old one moves, so a reader never finds a host without evidence.
+
+  Disk use: a storage run is about 5 to 30 KB. With collection every 15 minutes and 14 days
+  kept, that is about 110 files per host, roughly 1 to 3 MB per host.
 * exits 0 when every host is `ok`, 1 otherwise, and 3 when another run holds the lock.
   Failed requests are listed, never hidden.
 

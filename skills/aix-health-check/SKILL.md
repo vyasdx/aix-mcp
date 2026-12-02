@@ -1,18 +1,18 @@
 ---
 name: aix-health-check
-description: Read-only L1/L2 health check of one AIX host, a VIOS or a whole AIX estate using the aix-mcp tools. Use for "is this host healthy", "morning check", "what is wrong on host-NN", "summarise the estate", or when an alert names an AIX LPAR and you do not yet know which area is affected. Produces a ranked findings list, what is unknown, and an escalation note. Routes to the storage, VIOS, performance, filesystem and cluster skills for detail.
+description: Read-only health check, for system administrators, of one AIX host, a VIOS or a whole AIX estate using the aix-mcp tools. Use for "is this host healthy", "morning check", "what is wrong on host-NN", "summarise the estate", or when an alert names an AIX LPAR and you do not yet know which area is affected. Produces a ranked findings list, what is unknown, and an escalation note. Routes to the storage, VIOS, performance, filesystem and cluster skills for detail.
 ---
 
 # AIX health check (read-only)
 
 Use this skill to answer "is it healthy?" questions about AIX LPARs and VIOS from aix-mcp
-evidence, and to write a clean hand-off for L2. It never changes anything.
+evidence, and to write a clean hand-off for a senior administrator. It never changes anything.
 
 ## Ground rules
 
 1. **Read-only.** Use aix-mcp tools first. Never run, suggest, or compose a command that changes
    state. The full list is in [references/never-run.md](references/never-run.md). If something
-   needs fixing, describe the fix in words for L2 under change control.
+   needs fixing, describe the fix in words for a senior administrator under change control.
 2. **Commands for a human** come only from the read-only lists in these skills. Copy them exactly;
    do not invent flags. Items marked *(verify)* are not yet confirmed on a lab system: say so.
 3. **Say how old the evidence is.** Every aix-mcp answer has `evidence_age_hours`. Quote it.
@@ -53,6 +53,7 @@ evidence, and to write a clean hand-off for L2. It never changes anything.
 | Any `perf_*` finding, or the ticket says "slow" | Performance | **aix-performance-triage** |
 | `filesystem_used` | Capacity | **aix-filesystem-full** |
 | Host runs PowerHA, Storage Scale (GPFS), is a NIM master, or hosts WPARs | Clusters and services | **aix-cluster-checks** |
+| "What changed?", daily inventory, frame moves (LPM), AIX or VIOS level changes | Changes | **aix-daily-changes** |
 | Error log, rootvg mirror, boot list, dump device, services, software level, time | General AIX | [references/general-checks.md](references/general-checks.md) |
 
 ## Step 4: decide the level
@@ -64,10 +65,10 @@ evidence, and to write a clean hand-off for L2. It never changes anything.
 - A filesystem at 100% that holds `/`, `/var`, `/tmp`, `/usr` or a database.
 - Cluster: a resource group in ERROR, quorum lost, a Storage Scale disk `down`.
 
-**Hand to L2 the same shift:** any other `high` finding; `medium` findings on production hosts;
+**Hand to a senior administrator the same shift:** any other `high` finding; `medium` findings on production hosts;
 any `perf_paging_space_used` at `high`; anything you cannot explain.
 
-**L1 can note and close:** `low` and `info` findings that match a known, documented design
+**The checking administrator can note and close:** `low` and `info` findings that match a known, documented design
 (for example `perf_low_utilisation` on a standby LPAR). Record that you checked.
 
 ## Step 5: report
@@ -87,4 +88,4 @@ Use [references/handoff-template.md](references/handoff-template.md). Always inc
 >    (1 of 2 paths Failed, parent fscsi1); `filesystem_used` medium on host-12 `/var` 93%.
 > 3. `aix_missing_checks` → host-19 `bootinfo_size` timed out (unknown, not healthy).
 > 4. Route host-07 to **aix-storage-paths**, host-12 to **aix-filesystem-full**.
-> 5. Report with the hand-off template; host-07 goes to L2 storage the same shift.
+> 5. Report with the hand-off template; host-07 goes to the storage team the same shift.

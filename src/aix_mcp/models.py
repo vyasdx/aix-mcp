@@ -138,6 +138,33 @@ class PerfPage(Page):
     items: list[PerfDaySummary]
 
 
+ChangeCategory = Literal["frame", "partition", "os", "disk", "filesystem", "adapter", "cpu",
+                         "memory"]
+
+
+class Change(Evidenced):
+    baseline_at: str | None = Field(
+        description="Older collection compared with collected_at; None for performance-only "
+                    "changes on a host with no older collection")
+    category: ChangeCategory
+    change: str = Field(description="e.g. frame_move, oslevel, ioslevel, disk_added, "
+                                    "disk_removed, filesystem_resized, entitled, virtual_cpus")
+    subject: str
+    before: Any = None
+    after: Any = None
+    seen_at: str = Field(description="First collection (or performance day) showing the change")
+    summary: str
+
+
+class ChangesPage(Page):
+    since_hours: float = Field(description="Window before each host's newest collection")
+    hosts_changed: int
+    hosts_unchanged: int = Field(description="Hosts with an older run to compare and no change")
+    hosts_without_history: list[str] = Field(
+        description="No older collection to compare with: changes unknown, never 'unchanged'")
+    items: list[Change]
+
+
 PerfRankMetric = Literal[
     "physc_p95", "physc_max", "cpu_busy_p95", "pct_time_over_entitlement", "runq_p95",
     "mem_comp_max", "pgsp_used_max", "pgsp_pageout_p95", "disk_busy_p95",

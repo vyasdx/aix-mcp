@@ -6,7 +6,7 @@ Priorities follow user feedback. Open an issue to argue for a change.
 
 - [x] Storage, multipath, FC and VIOS mapping collector, with watchdog and budget
 - [x] Synthetic fixture tests for VIOS, PowerPath and SDDPCM
-- [x] MCP server over stdio with six read-only tools (eleven in 0.2.1)
+- [x] MCP server over stdio with six read-only tools (twelve in 0.2.1)
 - [x] Typed output schemas, paging cursors, evidence age and a per-call audit log with `traceparent`
 - [ ] First external testers on AIX 7.2 and 7.3 and on VIOS 3.1 and 4.1
 
@@ -50,6 +50,16 @@ problem that began after the last run.
 - [ ] Collector writes a snapshot index; the server swaps it in atomically instead of rescanning
       every file (1500-host benchmark: 25.6 s cold load, 0.78 s scan per call today)
 - [ ] One SSH session per host per run (fewer logins)
+
+## Change history (0.2.1)
+
+- [x] Older runs kept in `<host>/history/` for `--keep-days` (7 or 14 is typical), thinned to one
+      per day after 24 hours; performance files kept as long
+- [x] `aix_changes`: frame moves (LPM), partition id, AIX/VIOS level, disks, filesystems,
+      adapters, entitlement, virtual CPUs and memory; hosts without history reported as unknown
+- [x] Skill `aix-daily-changes`: morning inventory and change report
+- [ ] Interim fixes and APARs (`emgr -l`, `instfix -i`) in the collector, so patches show as changes
+- [ ] Errors-log entries for partition migration, to confirm a frame move was LPM
 
 ## Operations (0.2.1)
 

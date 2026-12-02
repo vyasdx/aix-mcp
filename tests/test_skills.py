@@ -29,7 +29,7 @@ def _front_matter(text: str) -> dict[str, str]:
 
 def test_there_are_skills():
     assert len(SKILL_DIRS) >= 6
-    assert len(TOOLS) == 11
+    assert len(TOOLS) == 12
 
 
 @pytest.mark.parametrize("d", SKILL_DIRS, ids=lambda d: d.name)
@@ -71,7 +71,7 @@ def test_skills_reference_only_existing_skills():
 
 
 EVIDENCE_SKILLS = ["aix-health-check", "aix-storage-paths", "aix-vios-check",
-                   "aix-performance-triage", "aix-filesystem-full"]
+                   "aix-performance-triage", "aix-filesystem-full", "aix-daily-changes"]
 
 
 @pytest.mark.parametrize("name", EVIDENCE_SKILLS)
