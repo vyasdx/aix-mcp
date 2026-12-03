@@ -1,6 +1,6 @@
 ---
 name: aix-daily-changes
-description: Read-only morning inventory and change report for an AIX estate with aix-mcp. Use for "what changed since yesterday", "daily inventory", "morning change report", "did any LPAR move frames", live partition mobility (LPM) or remote restart detection, AIX or VIOS level changes after patching, system firmware and adapter microcode levels, technology level (TL) and service pack (SP) spread, disks or filesystems added, removed or resized, and entitlement, virtual CPU or memory changes. Separates expected changes from ones that need checking, names an owner for each, and says which hosts have no history to compare.
+description: Read-only morning inventory and change report for an AIX estate with aix-mcp. Use for "what changed since yesterday", "daily inventory", "morning change report", "did any LPAR move frames", live partition mobility (LPM) or remote restart detection, a daily inventory table or CSV (frame, VIOS, CPU, memory, paging per host), AIX or VIOS level changes after patching, system firmware and adapter microcode levels, technology level (TL) and service pack (SP) spread, disks or filesystems added, removed or resized, and entitlement, virtual CPU or memory changes. Separates expected changes from ones that need checking, names an owner for each, and says which hosts have no history to compare.
 ---
 
 # Daily inventory and change report (read-only)
@@ -40,6 +40,17 @@ administrator can act on. It never changes anything.
    nodes must be at the same level to use new functions, SG24-7590 p.354).
 4. Classify each change with the table below, then check the follow-ups.
 5. Write the report in the format at the end.
+
+**Inventory table.** When the question asks for the inventory itself ("morning inventory",
+"inventory with what changed", "give me a table or CSV"), call `aix_inventory(since_hours=24)`
+(add `changed_only=true` for changes only). Show one row per host: host, frame serial (and frame
+name when `frame_name` is set), LPAR id, serving VIOS, AIX or VIOS level, firmware, entitlement,
+virtual CPUs, memory, paging used %. For a changed item write `new (was old)`. List
+`hosts_without_history` as unknown and `mapped_without_evidence` as "mapped on a VIOS, no
+evidence". For a CSV of a large estate, do not type the rows: give the command
+`aix-mcp inventory <evidence-dir> -o inventory.csv` (it writes the same rows in code). AIX does
+not know the HMC frame name: it comes from `frame_names.csv` (`serial,name`) in the evidence
+directory, or from the HMC.
 
 ## Classify
 

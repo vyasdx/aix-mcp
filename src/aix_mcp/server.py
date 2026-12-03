@@ -34,6 +34,7 @@ from mcp.types import ToolAnnotations
 from . import __version__
 from .changes import host_changes
 from .findings import SEVERITY_ORDER, all_findings
+from .inventory import build_inventory, frame_names, mapped_without_evidence
 from .models import (
     Change,
     ChangeCategory,
@@ -48,6 +49,8 @@ from .models import (
     HostInfo,
     HostsPage,
     HostStorage,
+    InventoryPage,
+    InventoryRow,
     LparIdentity,
     MissingCheck,
     MissingPage,
@@ -93,6 +96,9 @@ health is unknown has no fresh evidence: never call it healthy.
 aix_changes lists what changed before each host's newest collection (frame moves,
 AIX/VIOS level, disks, filesystems, adapters, entitlement, virtual CPUs, memory). A host
 in hosts_without_history has nothing to compare with: its changes are unknown.
+aix_inventory gives one row per host (frame, partition, levels, firmware, VIOS, CPU,
+memory, paging, disks) with before/after for changed items: use it for the daily
+inventory. For a CSV of the whole estate, `aix-mcp inventory --csv` writes it in code.
 """
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
@@ -548,6 +554,45 @@ def build_server(evidence_dir: str | Path, audit_log_path: str | None = None,
                          note=note, since_hours=since_hours, hosts_changed=changed,
                          hosts_unchanged=unchanged, hosts_without_history=no_hist[:200])
         return run(ctx, "aix_changes", args, go)
+
+    @mcp.tool(annotations=READ_ONLY)
+    def aix_inventory(ctx: Context, host: str | None = None, since_hours: float = 24,
+                      changed_only: bool = False, limit: int = DEFAULT_LIMIT,
+                      cursor: str | None = None) -> InventoryPage:
+        """Daily inventory: one row per host with frame serial and model (and frame name
+        when frame_names.csv exists), partition, AIX/VIOS level, system firmware, the VIOS
+        serving a client LPAR, entitlement, virtual CPUs, memory, paging space use and
+        disks. `changes` gives before/after for each configuration item that differs from
+        the run `since_hours` earlier. changed_only keeps hosts with a change. Hosts with
+        no older run are in hosts_without_history (unknown, not unchanged)."""
+        args = {"host": host, "since_hours": since_hours, "changed_only": changed_only,
+                "limit": limit}
+
+        def go():
+            if not 1 <= since_hours <= 24 * 92:
+                raise ValueError("since_hours must be between 1 and 2208 (92 days)")
+            hosts = ev.hosts()
+            if host:
+                ev.host(host)
+            rows = build_inventory(hosts, ev.history, lambda p: ev.older_run(p, True),
+                                   ev.perf_days(None, 92), since_hours,
+                                   frame_names(ev.directory))
+            if host:
+                rows = [r for r in rows if r["host"] == host]
+            no_hist = [r["host"] for r in rows if r["baseline_at"] is None and not r["changes"]]
+            changed = sum(1 for r in rows if r["changes"])
+            unchanged = len(rows) - changed - len(no_hist)
+            items = [InventoryRow(**r, evidence_age_hours=_age_hours(r["collected_at"]))
+                     for r in rows if r["changes"] or not changed_only]
+            note = None
+            if no_hist:
+                note = (f"{len(no_hist)} host(s) have no older collection to compare with; "
+                        "their changes are unknown.")
+            return paged(InventoryPage, items, "aix_inventory", args, limit, cursor, len(rows),
+                         note=note, since_hours=since_hours, hosts_changed=changed,
+                         hosts_unchanged=unchanged, hosts_without_history=no_hist[:200],
+                         mapped_without_evidence=mapped_without_evidence(hosts)[:200])
+        return run(ctx, "aix_inventory", args, go)
 
     def status_rows():
         perf = {h: days[-1] for h, days in ev.perf_days(None, 1).items() if days}

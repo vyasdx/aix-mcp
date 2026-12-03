@@ -1,4 +1,5 @@
-"""Command line: ``aix-mcp serve``, ``collect``, ``findings``, ``parse``, ``collectors``."""
+"""Command line: ``aix-mcp serve``, ``collect``, ``status``, ``inventory``, ``findings``,
+``parse``, ``collectors``."""
 
 from __future__ import annotations
 
@@ -68,6 +69,15 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("--write", action="store_true",
                     help="also store it in <directory>/_status and log it in _logs/status.jsonl")
 
+    iv = sub.add_parser("inventory", help="one row per host with what changed (CSV or JSON)")
+    iv.add_argument("directory", nargs="?")
+    iv.add_argument("--demo", action="store_true", help="use the bundled synthetic evidence")
+    iv.add_argument("--since-hours", type=float, default=24,
+                    help="compare with the run this many hours earlier (default 24)")
+    iv.add_argument("--changed-only", action="store_true", help="only hosts with a change")
+    iv.add_argument("--json", action="store_true", help="JSON instead of CSV")
+    iv.add_argument("-o", "--output", help="write to this file instead of stdout")
+
     cl = sub.add_parser("collectors", help="copy the AIX-side scripts (collector, dispatch, installer)")
     cl.add_argument("dest", help="directory to copy them into")
 
@@ -123,6 +133,23 @@ def main(argv: list[str] | None = None) -> int:
             print("\n".join(format_text(rows, v) for v in views), end="")
         worst = {r[v]["status"] for r in rows for v in views}
         return 2 if "red" in worst else 1 if worst & {"amber", "unknown"} else 0
+    elif a.cmd == "inventory":
+        from pathlib import Path
+
+        from .inventory import build_inventory, frame_names, to_csv
+        from .server import Evidence
+        if bool(a.demo) == bool(a.directory):
+            p.error("inventory: give a directory or --demo")
+        ev = Evidence(demo_dir() if a.demo else a.directory)
+        rows = build_inventory(ev.hosts(), ev.history, lambda f: ev.older_run(f, True),
+                               ev.perf_days(None, 92), a.since_hours, frame_names(ev.directory))
+        if a.changed_only:
+            rows = [r for r in rows if r["changes"]]
+        text = json.dumps(rows, indent=2, default=str) + "\n" if a.json else to_csv(rows)
+        if a.output:
+            Path(a.output).write_text(text, encoding="utf-8", newline="")
+        else:
+            sys.stdout.write(text)
     elif a.cmd == "parse":
         json.dump(to_dict(parse_file(a.file)), sys.stdout, indent=2)
         print()

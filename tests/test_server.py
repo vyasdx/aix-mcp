@@ -15,7 +15,8 @@ DATA = Path(__file__).parent / "data"
 TRACE = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 TOOLS = {"aix_list_hosts", "aix_lpar_identity", "aix_findings", "aix_path_health",
          "aix_missing_checks", "aix_host_storage", "aix_perf_summary", "aix_perf_top",
-         "aix_perf_findings", "aix_collection_status", "aix_host_health", "aix_changes"}
+         "aix_perf_findings", "aix_collection_status", "aix_host_health", "aix_changes",
+         "aix_inventory"}
 
 
 def _sc(result):
@@ -112,6 +113,13 @@ async def test_tools_over_stdio(tmp_path):
             os_only = _sc(await s.call_tool("aix_changes", {"host": "host-01", "category": "os"}))
             assert [i["after"] for i in os_only["items"]] == ["7300-04-01-2546"]
             assert (await s.call_tool("aix_changes", {"since_hours": 0})).isError
+
+            inv = _sc(await s.call_tool("aix_inventory", {}))
+            assert [i["host"] for i in inv["items"]] == ["host-01", "vios-01"]
+            assert {c["field"] for c in inv["items"][0]["changes"]} >= {"machine_serial", "oslevel"}
+            assert inv["hosts_without_history"] == ["vios-01"] and inv["hosts_changed"] == 1
+            only = _sc(await s.call_tool("aix_inventory", {"changed_only": True}))
+            assert [i["host"] for i in only["items"]] == ["host-01"]
 
             # two separate views. The test evidence is days old: collection is red (stale)
             # and health is unknown, never green; the last known findings are still listed.

@@ -176,6 +176,7 @@ Then ask: *"Which disks are running on fewer paths than they should?"* or *"Was 
 | `aix_collection_status` | Did we get good data from each host? Red, amber, green, with reasons | host or estate |
 | `aix_host_health` | What does the data say about each host? Red, amber, unknown, green | host or estate |
 | `aix_changes` | What changed since the previous collections: frame moves (LPM), AIX/VIOS level, disks, filesystems, adapters, entitlement, virtual CPUs, memory. Hosts with no history are listed as unknown | host or estate |
+| `aix_inventory` | The daily inventory: one row per host with frame, partition, AIX/VIOS level, firmware, serving VIOS, entitlement, virtual CPUs, memory, paging and disks, with before and after for each changed item. `aix-mcp inventory --csv` writes the same rows as CSV for dashboards | host or estate |
 
 Every tool has a typed **output schema**, a `schema_version`, `evidence_age_hours`, a `limit`
 (default 100, max 1000) and an opaque `next_cursor`. Estate-wide questions are filtered on the

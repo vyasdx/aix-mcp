@@ -251,3 +251,49 @@ class HealthPage(Page):
     unknown: int
     green: int
     items: list[HostHealth]
+
+
+class InventoryChange(BaseModel):
+    field: str = Field(description="Configuration item, e.g. machine_serial, oslevel, entitled")
+    before: Any
+    after: Any
+
+
+class InventoryRow(Evidenced):
+    role: str
+    frame_name: str | None = Field(
+        description="From frame_names.csv in the evidence directory (serial,name); AIX "
+                    "itself knows only the frame serial")
+    machine_type_model: str | None
+    machine_serial: str | None
+    partition_id: int | None
+    partition_name: str | None
+    vios: str | None = Field(description="Client LPAR: the VIOS on the same frame that map an "
+                                         "NPIV or vSCSI adapter to it")
+    vios_clients: int | None = Field(description="VIOS: number of client partitions mapped")
+    oslevel: str | None
+    ioslevel: str | None
+    firmware: str | None
+    entitled: float | None = Field(description="Entitled capacity, newest performance day")
+    virtual_cpus: float | None
+    memory_mb: int | None
+    paging_used_pct_max: float | None = Field(description="Paging space used %, daily maximum")
+    disks: int | None
+    disk_gb: float | None
+    filesystems: int | None
+    perf_date: str | None = Field(description="Day the CPU, memory and paging values come from")
+    baseline_at: str | None = Field(
+        description="Older collection compared with; None: nothing to compare (changes unknown)")
+    changes: list[InventoryChange] = Field(
+        description="Configuration items that differ from the baseline: before and after")
+
+
+class InventoryPage(Page):
+    since_hours: float
+    hosts_changed: int
+    hosts_unchanged: int
+    hosts_without_history: list[str] = Field(
+        description="No older collection: changes unknown, never 'unchanged'")
+    mapped_without_evidence: list[str] = Field(
+        description="Client LPARs named in a VIOS mapping that have no evidence of their own")
+    items: list[InventoryRow]

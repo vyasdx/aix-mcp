@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Daily inventory.** New tool `aix_inventory` (13 tools now) and command
+  `aix-mcp inventory [DIR|--demo] [--since-hours 24] [--changed-only] [--json] [-o FILE]`. One
+  row per host: frame serial and model, frame name (optional `frame_names.csv` with
+  `serial,name` in the evidence directory), partition, AIX/VIOS level, system firmware, the VIOS
+  that map an NPIV or vSCSI adapter to a client (VIOS: client count), entitlement, virtual CPUs,
+  memory, paging space used (daily maximum), disks and disk GB. Each changed configuration item
+  has before and after; the CSV has `changed` (yes, no, unknown) and `changes`. Hosts with no
+  older run are unknown, never unchanged; clients mapped on a VIOS without evidence of their own
+  are listed in `mapped_without_evidence`. The aix-daily-changes skill uses it for inventory
+  questions.
 - **VIOS patch readiness.** `aix-vios-check` has a new Step 7: a go/no-go for "can this VIOS
   be patched or rebooted". It traces each client's disks to the partner VIOS by slot, marks
   a client whose only Enabled path goes through this VIOS as an outage, and lists what must be
