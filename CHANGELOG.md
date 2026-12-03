@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Demo estate generator.** `examples/make_demo_estate.py OUT_DIR` writes five synthetic
+  hosts on two frames (three LPARs and a VIOS pair) with today's timestamps, 7 days of
+  history and daily performance data, so `aix_changes` and `aix_perf_*` have something to
+  show. Scenarios: path and FC failures, LPM with a firmware change, CPU at the virtual CPU
+  ceiling, an entitlement change, a full filesystem, a new disk, firmware not accepted,
+  an NPIV client not logged in and a VIOS pair on different levels. Real hosts can be
+  collected into the same folder.
 - **Firmware and microcode inventory.** Collector 0.4 runs `lsmcode -c` (system firmware,
   both sides and the booted one) and `lsmcode -A` (device microcode; skipped with `-q`). Both
   only list levels; tested on an AIX 7.3 TL4 LPAR (0.4 s each). `aix_list_hosts` and
