@@ -6,7 +6,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 script=$here/../aix_storage_paths.ksh
 work=/tmp/aixmcp_fixture_$$
 mkdir -p $work && cp "$here/stub" $work/stub && chmod 755 $work/stub
-BASE="hostname oslevel uname lsattr lsdev lspv lspath lsmpio lscfg bootinfo fcstat mount df lssrc manage_disk_drivers exportfs"
+BASE="hostname oslevel uname lsattr lsdev lspv lspath lsmpio lscfg bootinfo fcstat mount df lssrc manage_disk_drivers exportfs lsmcode"
 fail=0
 for scen in "$here"/fixtures/*; do
     name=${scen##*/}

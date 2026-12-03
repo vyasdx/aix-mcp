@@ -10,3 +10,5 @@ hdisk2: concurrent VG member with reserve_policy=single_path
 ^C|exportfs|NA|
 ^C|vios|NA|
 SDDPCM reports 1 dead/failed/offline path
+^H|firmware|FW1060.51 (ML1060_096)
+^C|microcode|OK|

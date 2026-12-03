@@ -2,3 +2,4 @@
 ^C|df_local|.*/mnt/cifs
 ^C|df_local|.*/net
 ^C|df_local|.*/gpfs1
+^U|

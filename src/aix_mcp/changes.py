@@ -1,5 +1,5 @@
-"""What changed on a host: frame moves (LPM), partition id, AIX and VIOS level, disks,
-filesystems and adapters, plus entitlement, virtual CPUs and memory from the daily
+"""What changed on a host: frame moves (LPM), partition id, AIX and VIOS level, system
+firmware and device microcode, disks, filesystems and adapters, plus entitlement, virtual CPUs and memory from the daily
 performance history.
 
 The newest collection is compared with the older runs that ``aix-mcp collect --keep-days``
@@ -18,8 +18,8 @@ from typing import Any
 
 from .records import Collection
 
-CATEGORY_ORDER = {"frame": 0, "partition": 1, "os": 2, "disk": 3, "filesystem": 4,
-                  "adapter": 5, "cpu": 6, "memory": 7}
+CATEGORY_ORDER = {"frame": 0, "partition": 1, "os": 2, "firmware": 3, "disk": 4,
+                  "filesystem": 5, "adapter": 6, "cpu": 7, "memory": 8}
 
 
 def _ts(collected_at: str) -> datetime:
@@ -62,6 +62,12 @@ def identity_changes(runs: list[Collection]) -> list[dict[str, Any]]:
             if va and vb and va != vb:
                 out.append(_item("os", key, key, va, vb, b.collected_at,
                                  f"{label} changed from {va} to {vb}"))
+        wa, wb = ia.get("firmware"), ib.get("firmware")
+        if wa and wb and wa != wb:
+            why = (" with the frame move (the new frame runs its own firmware)"
+                   if fa and fb and fa != fb else ": a firmware update on this frame")
+            out.append(_item("firmware", "firmware", "system firmware", wa, wb, b.collected_at,
+                             f"System firmware changed from {wa} to {wb}{why}"))
     return out
 
 
@@ -89,6 +95,17 @@ def _diff(kind: str, old: dict[str, dict[str, Any]], new: dict[str, dict[str, An
                              f"{label(new[k])} volume group changed from "
                              f"{old[k].get('vg') or 'none'} to {new[k].get('vg') or 'none'}"))
     return out
+
+
+def microcode_changes(base: Collection, cur: Collection) -> list[dict[str, Any]]:
+    """Device microcode (lsmcode -A) by device name. Devices that appear or go are already
+    reported as adapters or disks added or removed."""
+    old = {u["device"]: u.get("microcode") for u in base.get("U")}
+    new = {u["device"]: u.get("microcode") for u in cur.get("U")}
+    return [_item("firmware", "microcode", d, old[d], new[d], cur.collected_at,
+                  f"{d} microcode changed from {old[d]} to {new[d]}")
+            for d in sorted(old.keys() & new.keys())
+            if old[d] and new[d] and old[d] != new[d]]
 
 
 def capacity_changes(base: Collection, cur: Collection) -> list[dict[str, Any]]:
@@ -155,7 +172,8 @@ def host_changes(cur: Collection, history: list[tuple[str, Path]],
     res["baseline_at"] = base_ts
     base = full(base_path)
     runs = [base] + [header(p) for _, p in inside] + [cur]
-    res["changes"] = (identity_changes(runs) + capacity_changes(base, cur)
+    res["changes"] = (identity_changes(runs) + microcode_changes(base, cur)
+                      + capacity_changes(base, cur)
                       + perf_changes(perf_days, start))
     res["changes"].sort(key=lambda c: (CATEGORY_ORDER[c["category"]], c["seen_at"], c["subject"]))
     return res

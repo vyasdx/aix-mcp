@@ -113,3 +113,39 @@ def test_loader_ignores_history(tmp_path):
     shutil.copy(OLD, tmp_path / "history")
     assert load_dir(tmp_path)["host-01"].collected_at == "20261120T101500Z"
     assert [ts for ts, _ in history_index(tmp_path)["host-01"]] == ["20261119T101500Z"]
+
+
+FW = ("H|firmware_permanent|FW1110.20 (NL1110_080)\nH|firmware_temporary|FW1110.20 (NL1110_080)\n"
+      "H|firmware_booted|temporary\nH|firmware|FW1110.20 (NL1110_080)\n")
+
+
+def _with(text: str, extra: str, source: str):
+    head, _, rest = text.partition("H|commands_not_found|")
+    return parse_text(head + extra + "H|commands_not_found|" + rest, source=source)
+
+
+def test_firmware_and_microcode_changes():
+    base_txt = CUR.read_text(encoding="utf-8").replace("20261120T101500Z", "20261119T101500Z")
+    base = _with(base_txt, FW + "U|fcs9|7710322577107501.03150150505\n", "base")
+    cur = _with(CUR.read_text(encoding="utf-8"),
+                FW.replace("FW1110.20 (NL1110_080)", "FW1110.30 (NL1110_090)")
+                + "U|fcs9|7710322577107501.03150150506\n", "cur")
+    assert cur.identity()["firmware"] == "FW1110.30 (NL1110_090)"
+    r = host_changes(cur, [("20261119T101500Z", OLD)], [], 24, read_header, lambda p: base)
+    fw = [c for c in r["changes"] if c["category"] == "firmware"]
+    assert {c["change"] for c in fw} == {"firmware", "microcode"}
+    sysfw = next(c for c in fw if c["change"] == "firmware")
+    assert sysfw["before"] == "FW1110.20 (NL1110_080)" and "update on this frame" in sysfw["summary"]
+    mc = next(c for c in fw if c["change"] == "microcode")
+    assert mc["subject"] == "fcs9" and mc["after"].endswith("506")
+
+
+def test_firmware_not_accepted_finding():
+    from aix_mcp.findings import firmware_findings
+    col = _with(CUR.read_text(encoding="utf-8"),
+                FW.replace("H|firmware_temporary|FW1110.20 (NL1110_080)",
+                           "H|firmware_temporary|FW1110.30 (NL1110_090)"), "x")
+    f = firmware_findings(col)
+    assert [x["id"] for x in f] == ["firmware_not_accepted"] and f[0]["severity"] == "low"
+    assert firmware_findings(_with(CUR.read_text(encoding="utf-8"), FW, "y")) == []
+    assert firmware_findings(parse_file(CUR)) == []   # collector before 0.4: no firmware lines

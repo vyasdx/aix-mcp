@@ -19,6 +19,8 @@ the complete list.
 | `bootinfo -s hdiskN` | Disk size | Opens the disk. Each call has a 3 s watchdog; checks stop after 3 timeouts. Skipped with `-q`. |
 | `lscfg -vl fcsN` | Adapter WWPN | No (VPD in ODM) |
 | `fcstat fcsN` | Link speed, port type, attention | Adapter query. Skipped with `-q`. |
+| `lsmcode -c` | System firmware: permanent and temporary side, and which one is booted | No (lists levels only) |
+| `lsmcode -A` | Microcode level of every device that reports one (physical adapters, disks; virtual adapters report none) | Reads device VPD. Skipped with `-q`. |
 | `powermt display dev=all`, `powermt display paths` | PowerPath, only if installed | Driver query |
 | `pcmpath query device`, `pcmpath query adapter` | SDDPCM, only if installed | Driver query |
 | `dlnkmgr view -path` | HDLM, only if installed | Driver query |

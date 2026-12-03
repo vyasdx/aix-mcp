@@ -15,7 +15,7 @@ SCHEMA_VERSION = "1"
 Severity = Literal["info", "low", "medium", "high"]
 Section = Literal[
     "checks", "mounts", "filesystems", "exports", "disks", "paths", "target_ports",
-    "adapters", "fc_links", "npiv_maps", "vscsi_maps", "npiv_ports", "notes",
+    "adapters", "fc_links", "npiv_maps", "vscsi_maps", "npiv_ports", "notes", "microcode",
 ]
 
 
@@ -36,6 +36,9 @@ class LparIdentity(BaseModel):
     machine_serial: str | None = Field(description="HMC managed system serial")
     oslevel: str | None
     ioslevel: str | None = Field(description="VIOS level, VIOS only")
+    firmware: str | None = Field(default=None, description=(
+        "System firmware the frame is running, e.g. 'FW1120.01 (OF1120_190)' "
+        "(lsmcode -c); None before collector 0.4"))
 
 
 class HostInfo(Evidenced):
@@ -46,6 +49,7 @@ class HostInfo(Evidenced):
     machine_serial: str | None
     oslevel: str | None
     ioslevel: str | None
+    firmware: str | None = Field(default=None, description="System firmware (lsmcode -c)")
     multipath: str | None = Field(description="Drivers detected, e.g. 'AIX-PCM PowerPath'")
     checks: str | None = Field(description="total=N ok=N missing=N na=N")
 
@@ -138,8 +142,8 @@ class PerfPage(Page):
     items: list[PerfDaySummary]
 
 
-ChangeCategory = Literal["frame", "partition", "os", "disk", "filesystem", "adapter", "cpu",
-                         "memory"]
+ChangeCategory = Literal["frame", "partition", "os", "firmware", "disk", "filesystem",
+                         "adapter", "cpu", "memory"]
 
 
 class Change(Evidenced):
@@ -147,7 +151,8 @@ class Change(Evidenced):
         description="Older collection compared with collected_at; None for performance-only "
                     "changes on a host with no older collection")
     category: ChangeCategory
-    change: str = Field(description="e.g. frame_move, oslevel, ioslevel, disk_added, "
+    change: str = Field(description="e.g. frame_move, oslevel, ioslevel, firmware, "
+                                    "microcode, disk_added, "
                                     "disk_removed, filesystem_resized, entitled, virtual_cpus")
     subject: str
     before: Any = None

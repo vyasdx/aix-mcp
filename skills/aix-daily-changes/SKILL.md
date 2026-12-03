@@ -1,6 +1,6 @@
 ---
 name: aix-daily-changes
-description: Read-only morning inventory and change report for an AIX estate with aix-mcp. Use for "what changed since yesterday", "daily inventory", "morning change report", "did any LPAR move frames", live partition mobility (LPM) or remote restart detection, AIX or VIOS level changes after patching, technology level (TL) and service pack (SP) spread, disks or filesystems added, removed or resized, and entitlement, virtual CPU or memory changes. Separates expected changes from ones that need checking, names an owner for each, and says which hosts have no history to compare.
+description: Read-only morning inventory and change report for an AIX estate with aix-mcp. Use for "what changed since yesterday", "daily inventory", "morning change report", "did any LPAR move frames", live partition mobility (LPM) or remote restart detection, AIX or VIOS level changes after patching, system firmware and adapter microcode levels, technology level (TL) and service pack (SP) spread, disks or filesystems added, removed or resized, and entitlement, virtual CPU or memory changes. Separates expected changes from ones that need checking, names an owner for each, and says which hosts have no history to compare.
 ---
 
 # Daily inventory and change report (read-only)
@@ -33,8 +33,8 @@ administrator can act on. It never changes anything.
 
 1. `aix_collection_status()`: note red hosts (no fresh data).
 2. `aix_changes(since_hours=24)` for the estate; follow `next_cursor` until done. For a weekly
-   view use `since_hours=168`. Filter with `category` (`frame`, `os`, `disk`, `filesystem`,
-   `adapter`, `cpu`, `memory`) when the question is narrow.
+   view use `since_hours=168`. Filter with `category` (`frame`, `os`, `firmware`, `disk`,
+   `filesystem`, `adapter`, `cpu`, `memory`) when the question is narrow.
 3. `aix_list_hosts()`: AIX level of every host, for the estate picture (count hosts per TL/SP;
    both VIOS of a pair on the same `ioslevel` *(site rule)*; in a shared storage pool cluster all
    nodes must be at the same level to use new functions, SG24-7590 p.354).
@@ -49,6 +49,8 @@ administrator can act on. It never changes anything.
 | `frame_move` (remote restart) | The source server had an outage and the partition was restarted on another server (REDP-5649 p.163): it rebooted | **high** until the Power platform team explains it, even with a change record | Power platform team |
 | `partition_id` | May change with a frame move: the destination ID is chosen at migration time (SG24-7590 p.611; SG24-7940 p.329-330). Alone: moved away and back between collections, or the partition was recreated | **low**; **medium** alone | Power platform team |
 | `oslevel` / `ioslevel` | Update or patch applied (SG24-7590 p.421) | **info** if planned; **medium** if unplanned or one VIOS of a pair differs (usually an unfinished update) | AIX team / VIOS team |
+| `firmware` (system) | A firmware update on the frame, or, together with `frame_move`, the new frame's own level | **info** if planned; **medium** if unplanned | Power platform team |
+| `microcode` (adapter or disk) | Adapter or disk microcode updated | **info** if planned; **medium** if unplanned or only one adapter of a redundant pair changed *(site rule)* | Power platform team / storage team |
 | `disk_added`, `disk_resized` (grew), `filesystem_added`, `filesystem_resized` (grew) | Capacity added | **info**; record it | Storage team / application owner |
 | `disk_removed` | LUN unmapped or disk deleted | **high** if the summary says it was in a volume group, else **medium** | Storage team |
 | `disk_vg` | Disk added to or taken out of a volume group | **low**; **medium** if taken out of rootvg | AIX team |
@@ -73,6 +75,11 @@ administrator can act on. It never changes anything.
   VIOS procedure sets SEA ha_mode to standby and back to auto, then updates the other VIOS
   (SG24-7590 p.431): an SEA left at standby, or a pair on different levels, usually means an
   unfinished update.
+- **Firmware:** `aix_list_hosts()` gives each host's running system firmware, so count hosts
+  per level next to TL/SP. The finding `firmware_not_accepted` means the temporary side
+  differs from the permanent side: an update was installed and not yet accepted *(verify)*.
+  Accepting or rejecting it is an HMC change for the Power platform team, never done from
+  here. Compare levels with IBM Fix Central by hand; aix-mcp does not know the latest level.
 - **Estate TL/SP spread:** hosts more than one TL behind the most common level are candidates for
   the patch plan *(site rule)*. Report counts, not judgement on why.
 - **Disk removed:** confirm with the storage team before anything else; `aix_findings(host)`
@@ -90,6 +97,7 @@ EXPECTED / RECORD ONLY
   <host>  <change summary>  seen <seen_at>
 ESTATE LEVELS
   AIX <TL-SP>: <n> hosts ... ; VIOS pairs on different levels: <list or none>
+  System firmware <level>: <n> hosts ... ; not accepted: <list or none>
 UNKNOWN
   <hosts without history or fresh data, and why>
 Not collected: interim fixes and APARs (TL/SP only).

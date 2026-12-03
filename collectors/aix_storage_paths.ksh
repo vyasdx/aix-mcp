@@ -19,6 +19,7 @@
 #   - Every command runs under a watchdog. If it is slow, hung or stale it is killed when
 #     possible, abandoned (never waited on) and recorded as MISSING, with the command to
 #     run by hand. A whole-run time budget stops new checks when it is used up.
+#   - Firmware and microcode levels (lsmcode -c, lsmcode -A): list only.
 #   - Runs at low priority (renice 19).
 #   - Every query command is run by its absolute path, looked up once at start in the
 #     standard AIX (or vendor) locations listed in BIN below; PATH is never searched for
@@ -41,7 +42,7 @@
 # The .kh file holds host names, WWPNs and LUN ids. Keep it on the management tier;
 # pseudonymise it before it leaves the site.
 
-VERSION=0.3
+VERSION=0.4
 # The AIXMCP_* test hooks are for fixture tests only. They are ignored when the script was
 # elevated (sudo, or RBAC with a different effective uid): a hook must never steer PATH
 # for a root process. The caller's PATH is never inherited either.
@@ -91,6 +92,7 @@ resolve powermt             /usr/sbin/powermt /usr/lpp/EMC/Symmetrix/bin/powermt
 resolve pcmpath             /usr/sbin/pcmpath
 resolve dlnkmgr             /usr/DynamicLinkManager/bin/dlnkmgr /usr/sbin/dlnkmgr
 resolve vxdmpadm            /usr/sbin/vxdmpadm /opt/VRTS/bin/vxdmpadm
+resolve lsmcode             /usr/sbin/lsmcode
 
 OUTDIR=/tmp/aixmcp_storage
 TMO=10
@@ -127,7 +129,7 @@ renice -n 19 -p $$ >/dev/null 2>&1
 
 # Commands this script may run (first word). Anything else is refused.
 ALLOW=" hostname oslevel uname lsattr lsdev lspv lspath lsmpio lscfg bootinfo fcstat mount df exportfs cat \
- lslpp manage_disk_drivers lssrc powermt pcmpath dlnkmgr vxdmpadm ioscli ps "
+ lslpp manage_disk_drivers lssrc powermt pcmpath dlnkmgr vxdmpadm ioscli ps lsmcode "
 
 NCHK=0; NOK=0; NMISS=0; NNA=0
 MISSING_LIST=""
@@ -228,6 +230,40 @@ nf=""; for c in hostname oslevel uname lsattr lsdev lspv lspath lsmpio lscfg boo
     [[ -n ${BIN[$c]} ]] || nf="$nf $c"
 done
 rec H commands_not_found "${nf# }"
+if [[ $ROLE == VIOS ]]; then    # early, so the header stays at the top of the file
+    run ioslevel 10 $IOS ioslevel
+    rec H ioslevel "$(head -1 $RAW/ioslevel.out 2>/dev/null)"
+fi
+
+# ---------------------------------------------------------------- firmware and microcode (lsmcode)
+# lsmcode only lists levels; it is always given a flag (no flag opens its menus) and stdin is
+# /dev/null. -c: system firmware, both sides and which one is booted. -A: every device that
+# reports microcode (physical adapters and disks; virtual adapters report none). -A queries the
+# devices, so quick mode skips it.
+if run fw_system 15 lsmcode -c; then
+    fw_p=$(sed -n 's/^The current permanent system firmware image is *//p' $RAW/fw_system.out | head -1)
+    fw_t=$(sed -n 's/^The current temporary system firmware image is *//p' $RAW/fw_system.out | head -1)
+    fw_b=$(sed -n 's/^The system is currently booted from the \([a-z]*\) firmware image.*/\1/p' $RAW/fw_system.out | head -1)
+    rec H firmware_permanent "${fw_p:--}"
+    rec H firmware_temporary "${fw_t:--}"
+    rec H firmware_booted "${fw_b:--}"
+    case $fw_b in
+        temporary) rec H firmware "${fw_t:--}" ;;
+        permanent) rec H firmware "${fw_p:--}" ;;
+        *)         rec H firmware - ;;
+    esac
+    [[ -n $fw_p && -n $fw_t && $fw_p != "$fw_t" ]] && note firmware "temporary side $fw_t differs from permanent side $fw_p (update installed, not yet accepted)"
+fi
+if (( QUICK == 0 )); then
+    if run microcode 30 lsmcode -A; then
+        # U: device and level; sys0 is the system firmware, already in the header
+        awk -F'!' 'NF>=2 && $1 != "sys0" && $1 ~ /^[A-Za-z0-9_.-]+$/ {printf "U|%s|%s\n", $1, ($2 == "" ? "-" : $2)}' \
+            $RAW/microcode.out >> "$OUT" 2>/dev/null
+    fi
+else
+    na microcode "quick mode (-q)"
+fi
+
 
 # ---------------------------------------------------------------- mounts (kernel table only)
 # Local filesystems get df. Remote client mounts are listed and never touched.
@@ -517,8 +553,6 @@ fi
 
 # ---------------------------------------------------------------- VIOS mappings (ioscli)
 if [[ $ROLE == VIOS ]]; then
-    run ioslevel 10 $IOS ioslevel
-    rec H ioslevel "$(head -1 $RAW/ioslevel.out 2>/dev/null)"
     run npiv 30 $IOS lsmap -all -npiv -field name physloc clntid clntname clntos status fc fcphysloc ports flags vfcclient vfcclientdrc -fmt :
     run lsnports 15 $IOS lsnports
     run vscsi 30 $IOS lsmap -all -field svsa physloc clientid vtd status lun backing bdphys -fmt :
@@ -614,4 +648,5 @@ exit 0
 # N|vfchost|physloc|client_id|client_name|client_os|status|fc|fc_physloc|ports|flags|vfc_client|vfc_drc   (VIOS)
 # V|vhost|physloc|client_id|vtd|status|lun|backing|backing_physloc                                       (VIOS)
 # Q|fcs|physloc|fabric|tports|aports|swwpns|awwpns                                                         (VIOS lsnports)
+# U|device|microcode                            lsmcode -A, one per device that reports a level
 # O|subject|note                                 observations, not verdicts

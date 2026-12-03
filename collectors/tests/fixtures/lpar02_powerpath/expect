@@ -16,3 +16,5 @@ NFS server: yes, exports 2
 ^D|hdisk1|.*|PowerPath member/non-MPIO|
 ^D|hdisk0|.*|PCM/friend/vscsi|fail_over|.*|2|2|0|0|-|AIX PCM|
 PowerPath reports 1 dead/failed/offline path
+^H|firmware|FW1060.51 (ML1060_096)
+^C|microcode|OK|

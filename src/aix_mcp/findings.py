@@ -88,6 +88,20 @@ def vios_findings(col: Collection) -> list[dict[str, Any]]:
     return out
 
 
+def firmware_findings(col: Collection) -> list[dict[str, Any]]:
+    """System firmware sides (lsmcode -c). The temporary side differs from the permanent side
+    after an update is installed and before it is accepted."""
+    h = col.header
+    perm, temp = h.get("firmware_permanent"), h.get("firmware_temporary")
+    if perm and temp and "-" not in (perm, temp) and perm != temp:
+        return [_f(col, "firmware_not_accepted", "low", "system firmware",
+                   f"temporary side {temp} differs from permanent side {perm}: an update was "
+                   "installed and not yet accepted", {
+                       "temporary": temp, "permanent": perm,
+                       "booted": h.get("firmware_booted")})]
+    return []
+
+
 def capacity_findings(col: Collection, used_pct: int = 90) -> list[dict[str, Any]]:
     return [
         _f(col, "filesystem_used", "medium" if f["used_pct"] < 98 else "high", f["mountpoint"],
@@ -110,6 +124,7 @@ def gap_findings(col: Collection) -> list[dict[str, Any]]:
 def all_findings(col: Collection, min_enabled_paths: int = 2,
                  used_pct: int = 90) -> list[dict[str, Any]]:
     out = (disk_findings(col, min_enabled_paths) + adapter_findings(col)
-           + vios_findings(col) + capacity_findings(col, used_pct) + gap_findings(col))
+           + vios_findings(col) + firmware_findings(col) + capacity_findings(col, used_pct)
+           + gap_findings(col))
     out.sort(key=lambda f: (-SEVERITY_ORDER[f["severity"]], f["host"], f["subject"]))
     return out

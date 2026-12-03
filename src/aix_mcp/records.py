@@ -42,6 +42,7 @@ LAYOUT: dict[str, tuple[str, ...]] = {
     "V": ("vhost", "physloc", "client_id", "vtd", "status", "lun", "backing", "backing_physloc"),
     "Q": ("fcs", "physloc", "fabric", "tports", "aports", "swwpns", "awwpns"),
     "O": ("subject", "note"),
+    "U": ("device", "microcode"),
 }
 
 # Fields that hold whole numbers. "-" or an empty field becomes None.
@@ -56,6 +57,7 @@ RECORD_NAMES = {
     "H": "header", "C": "checks", "M": "mounts", "F": "filesystems", "X": "exports",
     "D": "disks", "P": "paths", "T": "target_ports", "A": "adapters", "L": "fc_links",
     "N": "npiv_maps", "V": "vscsi_maps", "Q": "npiv_ports", "O": "notes",
+    "U": "microcode",
 }
 
 _INT_RE = re.compile(r"^-?\d+$")
@@ -116,7 +118,8 @@ class Collection:
 
         ``uname -L`` gives "<partition id> <partition name>"; ``lsattr -El sys0``
         gives the machine type-model and serial. Together they match an HMC's
-        managed-system MTMS and partition id.
+        managed-system MTMS and partition id. ``firmware`` is the system firmware
+        level the frame is running (``lsmcode -c``, collector 0.4 and later).
         """
         lpar = (self.header.get("lpar") or "").split(None, 1)
         model_serial = (self.header.get("model_serial") or "").split()
@@ -130,6 +133,7 @@ class Collection:
             "machine_serial": model_serial[1].removeprefix("IBM,") if len(model_serial) > 1 else None,
             "oslevel": self.header.get("oslevel"),
             "ioslevel": self.header.get("ioslevel"),
+            "firmware": self.header.get("firmware") or None,
         }
 
 

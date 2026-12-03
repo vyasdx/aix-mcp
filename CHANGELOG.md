@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Firmware and microcode inventory.** Collector 0.4 runs `lsmcode -c` (system firmware,
+  both sides and the booted one) and `lsmcode -A` (device microcode; skipped with `-q`). Both
+  only list levels; tested on an AIX 7.3 TL4 LPAR (0.4 s each). `aix_list_hosts` and
+  `aix_lpar_identity` show `firmware`; `aix_host_storage` has a `microcode` section;
+  `aix_changes` reports `firmware` (system firmware) and `microcode` (per device) changes in
+  the new `firmware` category; the finding `firmware_not_accepted` (low) flags a temporary
+  side that differs from the permanent side. `ioslevel` is now collected near the top of the
+  file, so a header-only read of an older VIOS run sees it.
 - **What changed.** `aix-mcp collect` keeps older runs in `<host>/history/` for `--keep-days`
   (default 14; one run per day after 24 hours) and prunes performance files after the same
   time. The new tool `aix_changes` compares each host's newest collection with that history:

@@ -20,3 +20,10 @@ fscsi1: dyntrk=no
 ^T|fscsi1|10000090fa000002|Down|500507680130aa02|0|0|1|0|0x020100
 ^A|fcs0|Available|.*|fc|10000090FA000001|fscsi0|fast_fail|yes|
 ^D|hdisk0|Available|.*|rootvg|00aa000000000001|285696|-|.*|non-MPIO|
+^H|firmware|FW1110.30 (NL1110_090)
+^H|firmware_permanent|FW1110.20 (NL1110_080)
+^H|firmware_booted|temporary
+temporary side FW1110.30 (NL1110_090) differs from permanent side FW1110.20
+^U|fcs0|7710322577107501.03150150505
+^U|hdisk0|SYN1.0000
+^U|ent4|-
