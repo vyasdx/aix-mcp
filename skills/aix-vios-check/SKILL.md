@@ -1,6 +1,6 @@
 ---
 name: aix-vios-check
-description: Read-only check of an IBM Virtual I/O Server (VIOS) and the client LPARs it serves, using aix-mcp evidence. Use for NPIV vfchost login state, physical FC port fabric readiness, vSCSI mappings, "which VIOS serves this LPAR's disks", dual-VIOS redundancy, SEA failover state, and pre/post VIOS maintenance checks. Correlates a client LPAR to its VIOS adapters and physical FC ports, and with an HMC MCP server when one is available.
+description: Read-only check of an IBM Virtual I/O Server (VIOS) and the client LPARs it serves, using aix-mcp evidence. Use for NPIV vfchost login state, physical FC port fabric readiness, vSCSI mappings, "which VIOS serves this LPAR's disks", dual-VIOS redundancy, SEA failover state, pre/post VIOS maintenance checks, and "can this VIOS be patched or rebooted" (a go/no-go readiness check). Correlates a client LPAR to its VIOS adapters and physical FC ports, and with an HMC MCP server when one is available.
 ---
 
 # VIOS check (read-only)
@@ -83,6 +83,45 @@ in either mode, the become-primary/backup counters keep climbing (SG24-7940 p.63
   mappings, VTD not Available, VIOS rootvg stale or missing disks.
 - **Planned review:** design findings from Step 2.
 
-Before any VIOS reboot, run the pre-maintenance checklist in **aix-storage-paths**
-(manual-checks) on every client. If any client is single-pathed through this VIOS, the reboot is
-an outage for that client.
+## Step 7: can this VIOS be patched or rebooted? (go/no-go)
+
+A VIOS update ends in a reboot. During it, every client must keep running on the **partner**
+VIOS. Answer per client, then overall. This is a readiness check only: the update itself is a
+change for the VIOS team, never run from here.
+
+1. **Freshness.** A go/no-go needs evidence from today. If `evidence_age_hours` is over 24 for
+   the VIOS, its partner or any client, say so and ask for `aix-mcp collect` on them first.
+2. **Clients of this VIOS.** From Step 1: every `client_id`/`client_name` in its NPIV and vSCSI
+   maps. Find the partner VIOS: the other VIOS on the same frame (`aix_list_hosts`, same
+   `machine_serial`) whose maps list the same clients.
+3. **Which client adapter goes through which VIOS.** The NPIV row's `vfc_client` and `vfc_drc`
+   (the client adapter and its slot `C<n>`) name the client `fcs` served by that VIOS; the client's
+   `fcsN` drives `fscsiN`. Match by slot as in Step 3, never by name.
+4. **Per client, through the partner only** (`aix_host_storage(host=<client>,
+   sections=["paths","disks","target_ports"])` and `aix_path_health(host=<client>)`):
+   - every disk has at least one `Enabled` path on an `fscsi` that goes through the **partner**;
+   - the partner-side `fscsi` link is `Up` and its NPIV map on the partner is `LOGGED_IN`;
+   - `hcheck_interval` is not 0, so paths through this VIOS come back by themselves afterwards;
+   - vSCSI clients: the same disk is mapped from the partner too (Step 4).
+   A disk whose only Enabled path goes through this VIOS is a **no-go**: the reboot is an outage
+   for that client.
+5. **The partner itself.** No `fabric=0` port with mappings, no `fc_link_not_up`, no
+   `vfchost_not_logged_in` for a running client, rootvg not full (`aix_findings(host=<partner>)`).
+6. **Levels.** `ioslevel` and system `firmware` of both VIOS (`aix_list_hosts`). Different levels
+   are expected mid-update; say which one is behind. aix-mcp does not know which levels IBM
+   supports: the target level is checked with IBM Fix Central by hand.
+7. **Not in the evidence, hand to a person** (commands from
+   [references/vios-commands.md](references/vios-commands.md) and the pre-maintenance checklist in
+   **aix-storage-paths** (manual-checks)): SEA failover state on both VIOS (Step 5), client NIB
+   state, client rootvg mirror and quorum, a current `viosbr` backup, and the change window.
+
+**Answer format:**
+```
+VIOS <name> patch readiness (evidence <age> h): GO | NO-GO | GO WITH CONDITIONS
+Partner: <name>, ioslevel <a> vs <b>
+Client     Paths left through the partner     Verdict
+host-NN    <disks with an Enabled partner path>/<disks>   OK | OUTAGE: <disk> only via <this VIOS>
+Blockers:   <what must be fixed first, owner>
+Checked by hand before the window: SEA, NIB, rootvg mirrors, viosbr backup, target level
+```
+Any client marked OUTAGE makes the answer NO-GO. Fix, re-collect, and check again.

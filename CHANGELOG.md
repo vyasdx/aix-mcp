@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **VIOS patch readiness.** `aix-vios-check` has a new Step 7: a go/no-go for "can this VIOS
+  be patched or rebooted". It traces each client's disks to the partner VIOS by slot, marks
+  a client whose only Enabled path goes through this VIOS as an outage, and lists what must be
+  checked by hand (SEA, NIB, rootvg mirrors, viosbr backup, target level).
 - **Demo estate generator.** `examples/make_demo_estate.py OUT_DIR` writes five synthetic
   hosts on two frames (three LPARs and a VIOS pair) with today's timestamps, 7 days of
   history and daily performance data, so `aix_changes` and `aix_perf_*` have something to
