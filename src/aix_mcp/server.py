@@ -33,7 +33,7 @@ from mcp.types import ToolAnnotations
 
 from . import __version__
 from .changes import host_changes
-from .findings import SEVERITY_ORDER, all_findings
+from .findings import SEVERITY_ORDER, all_findings, network_findings
 from .inventory import build_inventory, frame_names, mapped_without_evidence
 from .models import (
     Change,
@@ -42,11 +42,13 @@ from .models import (
     CollectionPage,
     CollectionStatus,
     DiskPaths,
+    EthernetAdapter,
     Finding,
     FindingsPage,
     HealthPage,
     HostHealth,
     HostInfo,
+    HostNetwork,
     HostsPage,
     HostStorage,
     InventoryPage,
@@ -54,6 +56,7 @@ from .models import (
     LparIdentity,
     MissingCheck,
     MissingPage,
+    NetInterface,
     PathsPage,
     PerfDaySummary,
     PerfFinding,
@@ -99,6 +102,9 @@ in hosts_without_history has nothing to compare with: its changes are unknown.
 aix_inventory gives one row per host (frame, partition, levels, firmware, VIOS, CPU,
 memory, paging, disks) with before/after for changed items: use it for the daily
 inventory. For a CSV of the whole estate, `aix-mcp inventory --csv` writes it in code.
+Network: aix_network gives one host's adapters (link, errors, drops, VLAN, SEA state) and
+interfaces; throughput and received drops over time are in aix_perf_summary
+(busiest_adapters) and aix_perf_top (net_kb_p95, net_drops_day).
 """
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
@@ -444,6 +450,29 @@ def build_server(evidence_dir: str | Path, audit_log_path: str | None = None,
                                evidence_age_hours=_age_hours(col.collected_at),
                                header=data["header"], sections=secs)
         return run(ctx, "aix_host_storage", args, go)
+
+    @mcp.tool(annotations=READ_ONLY)
+    def aix_network(ctx: Context, host: str) -> HostNetwork:
+        """Network state of one host from its newest collection: each Ethernet adapter
+        (entstat -d: link or LAN state, speed, transmit/receive errors and drops, CRC,
+        No Resource, hypervisor failures, VLAN, SEA state on a VIOS) and each interface
+        (netstat -in: addresses, packets, errors), with network findings. Counters run since
+        the adapter's elapsed time. Throughput history is in aix_perf_summary."""
+        args = {"host": host}
+
+        def go():
+            col = ev.host(host)
+            adapters = [EthernetAdapter(**e) for e in col.get("E")]
+            interfaces = [NetInterface(**i) for i in col.get("I")]
+            note = None
+            if not adapters and not interfaces:
+                note = ("no network records: collected by a collector older than 0.5 "
+                        "(entstat/netstat added in 0.5), or the checks did not answer")
+            return HostNetwork(host=col.host, collected_at=col.collected_at,
+                               evidence_age_hours=_age_hours(col.collected_at),
+                               adapters=adapters, interfaces=interfaces,
+                               findings=[Finding(**f) for f in network_findings(col)], note=note)
+        return run(ctx, "aix_network", args, go)
 
     @mcp.tool(annotations=READ_ONLY)
     def aix_perf_summary(ctx: Context, host: str, days: int = 7, limit: int = DEFAULT_LIMIT,

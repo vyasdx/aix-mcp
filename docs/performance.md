@@ -25,8 +25,8 @@ That writes one binary file a day, `/var/perf/daily/<host>_YYMMDD.topas`, with a
 | `LAN` | per network adapter (`entN`): KB/s in and out, frames in and out, received frames dropped |
 
 The same CSV also has `IP`, `TCPUDP`, `FILE`, `JFSFILE` and `JFSINODE`. The recording has
-**no link state, speed or error counters**: those need a live `entstat -d` (planned as a
-collector check). The default
+**no link state, speed or error counters**: collector 0.5 reads them with `entstat -d` at
+each collection (`aix_network`). The default
 recording has **no FC adapter sections**; for FC throughput history you need nmon with `-^`.
 
 So you do not need nmon from cron to get a trend. Check which hosts have the recording:

@@ -103,8 +103,23 @@ class Run:
         return "\n".join(self.lines) + "\n"
 
 
+VETH = "Virtual I/O Ethernet Adapter (l-lan)"
+
+
+def network(r, ents, ifs):
+    """ents: E fields after the adapter name; ifs: I fields (collector 0.5 entstat/netstat)."""
+    for e in ents:
+        r.c(f"entstat_{e[0]}", f"entstat -d {e[0]}", secs="0.020")
+        r.add("E", *e)
+        if e[2] not in ("Up", "LAN_OPERATIONAL", "-"):
+            r.o("network", f"Ethernet adapter not up: {e[0]} link {e[2]}")
+    r.c("netstat_in", "netstat -in", secs="0.020")
+    for i in ifs:
+        r.add("I", *i)
+
+
 def client_lpar(host, at, *, oslevel, part, serial, fw, fs, disks, fc, scsi_down=(),
-                hung=None, fc_recov=None, extra_notes=()):
+                hung=None, fc_recov=None, extra_notes=(), ents=None, ifs=None):
     """disks: (name, vg, pvid, size_mb, failed_on_fscsi1, single_path, reserve, hcheck)"""
     r = Run(host, "LPAR", at, oslevel, part, serial, fw)
     r.filesystems(fs)
@@ -165,6 +180,9 @@ def client_lpar(host, at, *, oslevel, part, serial, fw, fs, disks, fc, scsi_down
     for n in (0, 1):
         r.c(f"fcstat_fcs{n}", f"fcstat fcs{n}", secs="0.300")
         r.add("L", f"fcs{n}", "64 GBIT", "Fabric", "none")
+    network(r, ents or [("ent0", VETH, "LAN_OPERATIONAL", "-", 0, 0, 0, 0, 0, 0, 0, 0, 100, "-",
+                         "21 days 4 hours")],
+            ifs or [("en0", 1500, f"10.20.0.{part}", 9100000, 0, 8800000, 0, 0)])
     r.c("microcode", "lsmcode -A", secs="0.400")
     r.c("vios", "-", "NA", reason="not a VIOS (no /usr/ios/cli/ioscli)")
     for s, n in extra_notes:
@@ -172,7 +190,7 @@ def client_lpar(host, at, *, oslevel, part, serial, fw, fs, disks, fc, scsi_down
     return r.finish(4.2)
 
 
-def vios(host, at, *, part, ioslevel, maps, ports, fw):
+def vios(host, at, *, part, ioslevel, maps, ports, fw, sea_state="PRIMARY", crc=0):
     """maps: (vfchost, slot, client_id, client, status, fcs); ports: (fcs, fabric)"""
     r = Run(host, "VIOS", at, "7300-03-00-0000", part, "02SYN0001", fw)
     r.c("ioslevel", "ioslevel")
@@ -193,6 +211,14 @@ def vios(host, at, *, part, ioslevel, maps, ports, fw):
     for vf, slot, *_ in maps:
         r.add("A", vf, "Available", f"U9105.42A.SYN0001-V{part}-C{slot}",
               "vfchost (VIOS NPIV server)", "-", "-", "-", "-", "Virtual FC Server Adapter")
+    # physical port, its trunk adapter and the SEA that bridges VLAN 100 for the clients
+    network(r, [("ent0", "PCIe3 2-Port 25/10Gb NIC & RoCE SR/Cu Adapter", "Up",
+                 "25000 Mbps Full Duplex", 0, crc, 0, 0, crc, 0, 0, 0, "-", "-", "40 days 2 hours"),
+                ("ent4", VETH, "LAN_OPERATIONAL", "-", 0, 0, 0, 0, 0, 0, 0, 0, 100, "-",
+                 "40 days 2 hours"),
+                ("ent5", "Shared Ethernet Adapter", "Up", "-", 0, 0, 0, 0, 0, 0, 0, 0, 100,
+                 sea_state, "40 days 2 hours")],
+            [("en5", 1500, f"10.20.0.20{part}", 52000000, 0, 49000000, 0, 0)])
     r.c("microcode", "lsmcode -A", secs="0.400")
     for n in (0, 1):
         r.add("U", f"fcs{n}", "7710812214105106.070115")
@@ -311,7 +337,14 @@ def build(out: Path, days: int, now: datetime) -> list[Path]:
                    ("hdisk2", "appvg(concurrent)", "00aa000000000103", 51200, False, True,
                     "single_path", 0)],
             fc={"part": 5, "wwpn": "0001"}, scsi_down=("fscsi1",) if last else (),
-            hung="hdisk2" if last else None, fc_recov={"fcs1": ("delayed_fail", "no")}))
+            hung="hdisk2" if last else None, fc_recov={"fcs1": ("delayed_fail", "no")},
+            ents=[("ent0", VETH, "LAN_OPERATIONAL", "-", 0, 0, 0, 0, 0, 0, 0, 0, 100, "-",
+                   "1 days 0 hours"),
+                  ("ent1", VETH, "LAN_OPERATIONAL", "-", 0, 0, 0, 44394 if last else 41870,
+                   0, 5200 if last else 4900, 0, 44394 if last else 41870, 300, "-",
+                   "1 days 0 hours")],
+            ifs=[("en0", 1500, "10.20.0.5", 21000000, 0, 19000000, 0, 0),
+                 ("en1", 9000, "10.30.0.5", 88000000, 0, 120000000, 0, 0)]))
         # host-02: storage healthy; the story is in the performance data
         put("host-02", at, client_lpar(
             "host-02", at, oslevel="7300-04-01-2546", part=6, serial="02SYN0001", fw=fw_a,
@@ -346,12 +379,12 @@ def build(out: Path, days: int, now: datetime) -> list[Path]:
                   ("vfchost1", 31, "6", "host-02", "LOGGED_IN", "fcs0"),
                   ("vfchost2", 32, "7", "host-07",
                    "NOT_LOGGED_IN" if last else "LOGGED_IN", "fcs1")],
-            ports=[("fcs0", 1), ("fcs1", 0)]))
+            ports=[("fcs0", 1), ("fcs1", 0)], crc=9))
         put("vios-02", at, vios(
             "vios-02", at, part=2, ioslevel="4.1.0.00", fw=fw_a,
             maps=[("vfchost0", 30, "5", "host-01", "LOGGED_IN", "fcs1"),
                   ("vfchost1", 31, "6", "host-02", "LOGGED_IN", "fcs1")],
-            ports=[("fcs0", 1), ("fcs1", 1)]))
+            ports=[("fcs0", 1), ("fcs1", 1)], sea_state="BACKUP"))
 
     # daily performance recordings, one file per host per day
     perf = {

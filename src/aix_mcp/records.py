@@ -43,6 +43,12 @@ LAYOUT: dict[str, tuple[str, ...]] = {
     "Q": ("fcs", "physloc", "fabric", "tports", "aports", "swwpns", "awwpns"),
     "O": ("subject", "note"),
     "U": ("device", "microcode"),
+    "E": (
+        "adapter", "device_type", "link", "speed", "tx_errors", "rx_errors", "tx_dropped",
+        "rx_dropped", "crc_errors", "no_resource", "hyp_send_fail", "hyp_recv_fail", "pvid",
+        "sea_state", "elapsed",
+    ),
+    "I": ("interface", "mtu", "addresses", "ipkts", "ierrs", "opkts", "oerrs", "coll"),
 }
 
 # Fields that hold whole numbers. "-" or an empty field becomes None.
@@ -50,6 +56,8 @@ INT_FIELDS = {
     "size_mb", "free_mb", "used_pct", "queue_depth", "hcheck", "paths", "enabled",
     "failed", "other", "optimised", "disabled", "missing", "tports", "aports",
     "swwpns", "awwpns", "rc",
+    "tx_errors", "rx_errors", "tx_dropped", "rx_dropped", "crc_errors", "no_resource",
+    "hyp_send_fail", "hyp_recv_fail", "pvid", "mtu", "ipkts", "ierrs", "opkts", "oerrs", "coll",
 }
 FLOAT_FIELDS = {"secs"}
 
@@ -57,7 +65,7 @@ RECORD_NAMES = {
     "H": "header", "C": "checks", "M": "mounts", "F": "filesystems", "X": "exports",
     "D": "disks", "P": "paths", "T": "target_ports", "A": "adapters", "L": "fc_links",
     "N": "npiv_maps", "V": "vscsi_maps", "Q": "npiv_ports", "O": "notes",
-    "U": "microcode",
+    "U": "microcode", "E": "ethernet", "I": "interfaces",
 }
 
 _INT_RE = re.compile(r"^-?\d+$")

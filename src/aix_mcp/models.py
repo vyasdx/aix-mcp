@@ -16,6 +16,7 @@ Severity = Literal["info", "low", "medium", "high"]
 Section = Literal[
     "checks", "mounts", "filesystems", "exports", "disks", "paths", "target_ports",
     "adapters", "fc_links", "npiv_maps", "vscsi_maps", "npiv_ports", "notes", "microcode",
+    "ethernet", "interfaces",
 ]
 
 
@@ -225,6 +226,43 @@ class HostStorage(Evidenced):
     sections: dict[str, list[dict[str, Any]]] = Field(
         description="Record lists by section name; layout in collectors/aix_storage_paths.ksh")
 
+
+
+class EthernetAdapter(BaseModel):
+    adapter: str
+    device_type: str | None
+    link: str | None = Field(description="Up/Down (physical), LAN_OPERATIONAL (virtual)")
+    speed: str | None = Field(description="Media speed running, physical adapters only")
+    tx_errors: int | None
+    rx_errors: int | None
+    tx_dropped: int | None
+    rx_dropped: int | None
+    crc_errors: int | None
+    no_resource: int | None
+    hyp_send_fail: int | None
+    hyp_recv_fail: int | None
+    pvid: int | None = Field(description="Port VLAN ID (virtual Ethernet)")
+    sea_state: str | None = Field(description="SEA high-availability state (VIOS), e.g. PRIMARY")
+    elapsed: str | None = Field(description="Counters run since this long ago (entstat)")
+
+
+class NetInterface(BaseModel):
+    interface: str
+    mtu: int | None
+    addresses: str | None
+    ipkts: int | None
+    ierrs: int | None
+    opkts: int | None
+    oerrs: int | None
+    coll: int | None
+
+
+class HostNetwork(Evidenced):
+    schema_version: str = SCHEMA_VERSION
+    adapters: list[EthernetAdapter]
+    interfaces: list[NetInterface]
+    findings: list[Finding]
+    note: str | None = Field(default=None, description="E.g. why no network records exist")
 
 
 class CollectionStatus(BaseModel):

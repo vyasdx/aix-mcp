@@ -73,10 +73,17 @@ Flows with the exact decision order: [references/triage-flows.md](references/tri
   > 100%: fine while the pool has spare capacity (SG24-7590 p.60); a problem when the pool is
   busy (frame-level contention, Power platform team).
 - %busy alone on a SAN LUN proves little; service time and queues decide (see the disk flow).
-- **Network:** the history gives throughput and received drops per adapter only. Link state,
-  speed, duplex and error counters are not collected: ask a human for `entstat -d entN`
-  (errors, "No Resource Errors", link status, media speed) and `netstat -v`. Throughput alone
-  cannot be judged without the link speed. Never quote figures that were not collected.
+- **Network:** the history gives throughput and received drops per adapter over time.
+  `aix_network(host)` gives the current state from the newest collection (collector 0.5+):
+  link or LAN state, media speed and duplex, transmit/receive errors and drops, CRC, No Resource
+  and hypervisor failures, VLAN, SEA state on a VIOS, and `netstat -in` errors. Its counters run
+  since the adapter's elapsed time, so compare with an older run before calling errors current.
+  Findings: `net_link_down`, `net_crc_errors` (cable, SFP, switch port), `net_adapter_errors`,
+  `net_no_resource` (receive buffers), `net_hypervisor_failures` (virtual Ethernet buffers),
+  `net_half_duplex`, `net_interface_errors`. Throughput alone cannot be judged without the link
+  speed; virtual adapters report none. If `aix_network` has no records, the host runs an older
+  collector: ask a human for `entstat -d entN` and `netstat -v`, never quote figures that were
+  not collected.
 
 ## Step 3: compare and correlate
 

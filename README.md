@@ -170,8 +170,9 @@ Then ask: *"Which disks are running on fewer paths than they should?"* or *"Was 
 | `aix_missing_checks` | What could we *not* collect, and the command to run by hand | host or estate |
 | `aix_lpar_identity` | The machine type-model, serial and partition id, which form the join key to HMC data | host |
 | `aix_host_storage` | Full evidence for one host, limited to the sections you ask for | host |
-| `aix_perf_summary` | How a host looked each day: CPU busy, physc against entitlement and VPs, run queue, memory, paging, busiest disks (avg, p95, max) | host |
-| `aix_perf_top` | The top LPARs by one metric, e.g. physc p95, time over entitlement or paging space | estate |
+| `aix_perf_summary` | How a host looked each day: CPU busy, physc against entitlement and VPs, run queue, memory, paging, busiest disks and busiest network adapters (avg, p95, max) | host |
+| `aix_perf_top` | The top LPARs by one metric, e.g. physc p95, time over entitlement, paging space, disk busy or network KB/s and dropped frames | estate |
+| `aix_network` | Network state now: each Ethernet adapter (link, speed, errors, drops, CRC, No Resource, VLAN, SEA state on a VIOS) and each interface, with findings | host |
 | `aix_perf_findings` | CPU at the VP ceiling, run queue, paging I/O, %comp, busy disks, and very low use (a rightsizing hint) | host or estate |
 | `aix_collection_status` | Did we get good data from each host? Red, amber, green, with reasons | host or estate |
 | `aix_host_health` | What does the data say about each host? Red, amber, unknown, green | host or estate |

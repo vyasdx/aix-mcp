@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from .records import Collection
+from .records import LAYOUT, Collection
+
+LAYOUT_E = LAYOUT["E"]
 
 SEVERITY_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3}
 
@@ -102,6 +104,46 @@ def firmware_findings(col: Collection) -> list[dict[str, Any]]:
     return []
 
 
+def network_findings(col: Collection) -> list[dict[str, Any]]:
+    """Ethernet adapters (entstat -d) and interfaces (netstat -in). Counters run since the
+    adapter's elapsed time (shown in the evidence), so a non-zero count may be old: compare
+    with the previous run (aix_changes history) before calling it current."""
+    out = []
+    for e in col.get("E"):
+        a = e["adapter"]
+        ev = {k: e[k] for k in LAYOUT_E if k != "adapter"}
+        link = e["link"]
+        if link not in (None, "Up", "LAN_OPERATIONAL"):
+            out.append(_f(col, "net_link_down", "high", a, f"link {link} ({e['device_type']})", ev))
+        if (e["crc_errors"] or 0) > 0:
+            out.append(_f(col, "net_crc_errors", "medium", a,
+                          f"{e['crc_errors']} CRC errors since {e['elapsed']} ago: cable, SFP or "
+                          "switch port", ev))
+        bad = (e["tx_errors"] or 0) + (e["rx_errors"] or 0)
+        if bad > 0:
+            out.append(_f(col, "net_adapter_errors", "medium", a,
+                          f"{e['tx_errors'] or 0} transmit and {e['rx_errors'] or 0} receive errors "
+                          f"since {e['elapsed']} ago", ev))
+        if (e["no_resource"] or 0) > 0:
+            out.append(_f(col, "net_no_resource", "low", a,
+                          f"{e['no_resource']} No Resource errors (receive buffers too small "
+                          "for the load)", ev))
+        hyp = (e["hyp_send_fail"] or 0) + (e["hyp_recv_fail"] or 0)
+        if hyp > 0:
+            out.append(_f(col, "net_hypervisor_failures", "low", a,
+                          f"{e['hyp_send_fail'] or 0} hypervisor send and {e['hyp_recv_fail'] or 0} "
+                          "receive failures (virtual Ethernet buffers)", ev))
+        if e["speed"] and "half" in str(e["speed"]).lower():
+            out.append(_f(col, "net_half_duplex", "medium", a, f"running {e['speed']}", ev))
+    for i in col.get("I"):
+        bad = (i["ierrs"] or 0) + (i["oerrs"] or 0)
+        if bad > 0 and i["interface"] != "lo0":
+            out.append(_f(col, "net_interface_errors", "low", i["interface"],
+                          f"{i['ierrs'] or 0} input and {i['oerrs'] or 0} output errors "
+                          "(netstat -in, since boot)", dict(i)))
+    return out
+
+
 def capacity_findings(col: Collection, used_pct: int = 90) -> list[dict[str, Any]]:
     return [
         _f(col, "filesystem_used", "medium" if f["used_pct"] < 98 else "high", f["mountpoint"],
@@ -124,7 +166,8 @@ def gap_findings(col: Collection) -> list[dict[str, Any]]:
 def all_findings(col: Collection, min_enabled_paths: int = 2,
                  used_pct: int = 90) -> list[dict[str, Any]]:
     out = (disk_findings(col, min_enabled_paths) + adapter_findings(col)
-           + vios_findings(col) + firmware_findings(col) + capacity_findings(col, used_pct)
+           + vios_findings(col) + firmware_findings(col) + network_findings(col)
+           + capacity_findings(col, used_pct)
            + gap_findings(col))
     out.sort(key=lambda f: (-SEVERITY_ORDER[f["severity"]], f["host"], f["subject"]))
     return out

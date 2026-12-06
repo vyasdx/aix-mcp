@@ -42,7 +42,7 @@
 # The .kh file holds host names, WWPNs and LUN ids. Keep it on the management tier;
 # pseudonymise it before it leaves the site.
 
-VERSION=0.4
+VERSION=0.5
 # The AIXMCP_* test hooks are for fixture tests only. They are ignored when the script was
 # elevated (sudo, or RBAC with a different effective uid): a hook must never steer PATH
 # for a root process. The caller's PATH is never inherited either.
@@ -93,6 +93,8 @@ resolve pcmpath             /usr/sbin/pcmpath
 resolve dlnkmgr             /usr/DynamicLinkManager/bin/dlnkmgr /usr/sbin/dlnkmgr
 resolve vxdmpadm            /usr/sbin/vxdmpadm /opt/VRTS/bin/vxdmpadm
 resolve lsmcode             /usr/sbin/lsmcode
+resolve entstat             /usr/bin/entstat /usr/sbin/entstat
+resolve netstat             /usr/bin/netstat
 
 OUTDIR=/tmp/aixmcp_storage
 TMO=10
@@ -129,7 +131,7 @@ renice -n 19 -p $$ >/dev/null 2>&1
 
 # Commands this script may run (first word). Anything else is refused.
 ALLOW=" hostname oslevel uname lsattr lsdev lspv lspath lsmpio lscfg bootinfo fcstat mount df exportfs cat \
- lslpp manage_disk_drivers lssrc powermt pcmpath dlnkmgr vxdmpadm ioscli ps lsmcode "
+ lslpp manage_disk_drivers lssrc powermt pcmpath dlnkmgr vxdmpadm ioscli ps lsmcode entstat netstat "
 
 NCHK=0; NOK=0; NMISS=0; NNA=0
 MISSING_LIST=""
@@ -551,6 +553,51 @@ else
     na fcstat "quick mode (-q)"
 fi
 
+# ---------------------------------------------------------------- network: Ethernet adapters and interfaces
+# entstat -d per available entN: the first statistics block is the adapter itself (an SEA also
+# lists its member adapters after it). Counters are since the adapter's "Elapsed Time".
+ENTS=$(awk -F: '$1 ~ /^ent[0-9]+$/ && $2 == "Available" {print $1}' $RAW/adapters.out 2>/dev/null)
+for a in $ENTS; do
+    run "entstat_$a" 15 entstat -d "$a" || continue
+    awk -v a="$a" '
+        function v(line, label,   i, s) { i = index(line, label); if (!i) return ""
+            s = substr(line, i + length(label)); if (match(s, /[0-9]+/)) return substr(s, RSTART, RLENGTH); return "" }
+        function rest(line, label,   i, s) { i = index(line, label); s = substr(line, i + length(label))
+            sub(/^[ :]*/, "", s); sub(/[ \t]+$/, "", s); gsub(/\|/, "/", s); return s }
+        /^ETHERNET STATISTICS/ { if (++blk > 1) exit }
+        /^Device Type:/                         { dt = rest($0, "Device Type:") }
+        /^Elapsed Time:/                        { el = rest($0, "Elapsed Time:") }
+        /Transmit Errors:/ && te == ""          { te = v($0, "Transmit Errors:"); re = v($0, "Receive Errors:") }
+        /^Packets Dropped:/ && td == ""         { n = split($0, p, "Packets Dropped:"); td = v("x:" p[2], "x:"); rd = v("x:" p[3], "x:") }
+        /CRC Errors:/ && crc == ""              { crc = v($0, "CRC Errors:") }
+        /No Resource Errors:/ && nr == ""       { nr = v($0, "No Resource Errors:") }
+        /Hypervisor Send Failures:/ && hs == "" { hs = v($0, "Hypervisor Send Failures:") }
+        /Hypervisor Receive Failures:/ && hr == "" { hr = v($0, "Hypervisor Receive Failures:") }
+        /Link Status/ && ls == ""               { ls = rest($0, "Link Status") }
+        /^LAN state/ && lan == ""               { sub(/^LAN state[^:]*:[ ]*/, ""); lan = $0 }
+        /Media Speed Running/ && sp == ""       { sp = rest($0, "Media Speed Running") }
+        /Port VLAN ID:/ && pv == ""             { pv = v($0, "Port VLAN ID:") }
+        /^[ \t]*State:/ && st == ""            { st = rest($0, "State:") }
+        END { link = (ls != "") ? ls : lan
+              printf "E|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n", a, dt, link, sp, te, re, td, rd,
+                     crc, nr, hs, hr, pv, st, el }
+    ' $RAW/entstat_$a.out | sed 's/||/|-|/g; s/||/|-|/g; s/|$/|-/' >> "$OUT"
+done
+[[ -z $ENTS ]] && na entstat "no available Ethernet adapter"
+grep '^E|' "$OUT" | awk -F'|' '$4 != "-" && $4 != "Up" && $4 != "LAN_OPERATIONAL" {print $2" link "$4}' | while read -r l; do
+    note network "Ethernet adapter not up: $l"
+done
+# netstat -in: one I record per interface (counters from its first row, addresses joined)
+if run netstat_in 10 netstat -in; then
+    awk 'NR > 1 && NF >= 8 {
+            n = $1; if (!(n in mtu)) { order[++k] = n; mtu[n] = $2
+                c = (NF >= 9) ? 5 : 4; ip[n] = $c; ie[n] = $(c+1); op[n] = $(c+2); oe[n] = $(c+3); co[n] = $(c+4) }
+            if ($3 !~ /^link#/) { addr = (NF >= 9) ? $4 : $3; ad[n] = (ad[n] == "" ? addr : ad[n] " " addr) } }
+         END { for (i = 1; i <= k; i++) { n = order[i]
+                 printf "I|%s|%s|%s|%s|%s|%s|%s|%s\n", n, mtu[n], (ad[n] == "" ? "-" : ad[n]), ip[n], ie[n], op[n], oe[n], co[n] } }
+    ' $RAW/netstat_in.out >> "$OUT"
+fi
+
 # ---------------------------------------------------------------- VIOS mappings (ioscli)
 if [[ $ROLE == VIOS ]]; then
     run npiv 30 $IOS lsmap -all -npiv -field name physloc clntid clntname clntos status fc fcphysloc ports flags vfcclient vfcclientdrc -fmt :
@@ -649,4 +696,6 @@ exit 0
 # V|vhost|physloc|client_id|vtd|status|lun|backing|backing_physloc                                       (VIOS)
 # Q|fcs|physloc|fabric|tports|aports|swwpns|awwpns                                                         (VIOS lsnports)
 # U|device|microcode                            lsmcode -A, one per device that reports a level
+# E|adapter|device_type|link|speed|tx_errors|rx_errors|tx_dropped|rx_dropped|crc_errors|no_resource|hyp_send_fail|hyp_recv_fail|pvid|sea_state|elapsed   (entstat -d; counters since elapsed)
+# I|interface|mtu|addresses|ipkts|ierrs|opkts|oerrs|coll   (netstat -in)
 # O|subject|note                                 observations, not verdicts

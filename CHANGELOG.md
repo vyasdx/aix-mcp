@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Network state (collector 0.5).** The host collector runs `entstat -d` on each available
+  `entN` and `netstat -in` (both added to its allowlist). New records `E` (adapter: link or LAN
+  state, speed, transmit/receive errors and drops, CRC, No Resource, hypervisor send/receive
+  failures, VLAN, SEA state, elapsed) and `I` (interface: MTU, addresses, packets, errors). New
+  tool `aix_network(host)` (14 tools) and findings `net_link_down`, `net_crc_errors`,
+  `net_adapter_errors`, `net_no_resource`, `net_hypervisor_failures`, `net_half_duplex`,
+  `net_interface_errors`. Tested on AIX 7.3 TL4 and 7.2 TL5 (PowerVS). The demo estate has a
+  host-01 adapter short of receive buffers, CRC errors on vios-01 and an SEA PRIMARY/BACKUP
+  pair. Note: re-running `install_dispatch.ksh` rewrites `authorized_keys` with one key; to
+  update only the collector, copy it to `/opt/aixmcp/libexec/`.
 - **Network history.** The daily performance summary now has `busiest_adapters`: per `entN`
   KB/s in, out and total (avg, p95, max), received frames dropped per second, and an estimated
   daily total, from the recording's `LAN` section. New finding `perf_net_recv_drops` (at least
