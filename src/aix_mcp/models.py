@@ -116,6 +116,15 @@ class DiskBusy(Stat):
     disk: str
 
 
+class NetAdapter(BaseModel):
+    adapter: str = Field(description="entN (physical, virtual or SEA)")
+    kb_in_per_s: Stat
+    kb_out_per_s: Stat
+    kb_total_per_s: Stat = Field(description="In + out, KB per second")
+    recv_drops_per_s: Stat
+    recv_drops_day: int | None = Field(description="Estimated received frames dropped that day")
+
+
 class PerfDaySummary(BaseModel):
     host: str
     date: str = Field(description="YYYY-MM-DD (host local time of the recording)")
@@ -136,6 +145,10 @@ class PerfDaySummary(BaseModel):
     pgsp_used_pct: Stat | None = Field(description="Paging space used %")
     pgsp_pageout_per_s: Stat | None
     busiest_disks: list[DiskBusy] = Field(description="Top disks by %busy p95")
+    busiest_adapters: list[NetAdapter] = Field(
+        default_factory=list,
+        description="Top network adapters by KB/s in+out p95 (recording LAN section). Link state, "
+                    "speed and error counters are not in the recording")
 
 
 class PerfPage(Page):
@@ -173,6 +186,7 @@ class ChangesPage(Page):
 PerfRankMetric = Literal[
     "physc_p95", "physc_max", "cpu_busy_p95", "pct_time_over_entitlement", "runq_p95",
     "mem_comp_max", "pgsp_used_max", "pgsp_pageout_p95", "disk_busy_p95",
+    "net_kb_p95", "net_drops_day",
 ]
 
 
@@ -194,7 +208,7 @@ class PerfFinding(BaseModel):
     host: str
     id: str = Field(description="perf_vcpu_ceiling, perf_over_entitlement, perf_low_utilisation, "
                                 "perf_run_queue, perf_paging_space_io, perf_paging_space_used, "
-                                "perf_computational_memory, perf_disk_busy")
+                                "perf_computational_memory, perf_disk_busy, perf_net_recv_drops")
     severity: Severity
     subject: str
     summary: str

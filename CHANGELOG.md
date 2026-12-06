@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Network history.** The daily performance summary now has `busiest_adapters`: per `entN`
+  KB/s in, out and total (avg, p95, max), received frames dropped per second, and an estimated
+  daily total, from the recording's `LAN` section. New finding `perf_net_recv_drops` (at least
+  100 dropped in a day; medium from 10 000). `aix_perf_top` ranks `net_kb_p95` and
+  `net_drops_day`. Link state, speed and error counters are not in the recording; a live
+  `entstat` check is planned. The demo estate has a host-01 adapter that drops frames.
+- **AIX 7.2 installer fix.** `install_dispatch.ksh` hung on AIX 7.2 TL5: its ksh93
+  (Version M 93t+ 2009-05-01) spins forever on `whence -q`. It now uses `whence` with output
+  discarded.
 - **Daily inventory.** New tool `aix_inventory` (13 tools now) and command
   `aix-mcp inventory [DIR|--demo] [--since-hours 24] [--changed-only] [--json] [-o FILE]`. One
   row per host: frame serial and model, frame name (optional `frame_names.csv` with

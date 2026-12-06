@@ -22,8 +22,11 @@ That writes one binary file a day, `/var/perf/daily/<host>_YYMMDD.topas`, with a
 | `MEMVIRT` | paging space % used, page-ins and page-outs |
 | `PROC` | run queue (Runnable) |
 | `DISKBUSY` | %busy per hdisk (DISKREAD, DISKWRITE, DISKXFER and DISKSERV are also there) |
+| `LAN` | per network adapter (`entN`): KB/s in and out, frames in and out, received frames dropped |
 
-The same CSV also has `LAN`, `IP`, `TCPUDP`, `FILE`, `JFSFILE` and `JFSINODE`. The default
+The same CSV also has `IP`, `TCPUDP`, `FILE`, `JFSFILE` and `JFSINODE`. The recording has
+**no link state, speed or error counters**: those need a live `entstat -d` (planned as a
+collector check). The default
 recording has **no FC adapter sections**; for FC throughput history you need nmon with `-^`.
 
 So you do not need nmon from cron to get a trend. Check which hosts have the recording:

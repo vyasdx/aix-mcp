@@ -218,7 +218,8 @@ def vios(host, at, *, part, ioslevel, maps, ports, fw):
 # ---------------------------------------------------------------- performance (nmon CSV)
 
 def nmon_day(host, day: datetime, *, ent, vp, lcpu, base, peak, runq_peak, comp, pgsp,
-             pageout, disks, seed):
+             pageout, disks, seed, lan=()):
+    """lan: (adapter, peak KB/s in+out, peak received frames dropped per second)."""
     rnd = random.Random(seed)
     head = [
         "AAA,progname,PTX:in,", "AAA,version,v1,", f"AAA,host,{host},", "AAA,AIX,7.3.4.0,",
@@ -235,6 +236,11 @@ def nmon_day(host, day: datetime, *, ent, vp, lcpu, base, peak, runq_peak, comp,
          "utilavg,numprocs,"),
         "DISKBUSY,Disk %Busy ," + ",".join(d for d, _ in disks) + ",",
     ]
+    if lan:  # same column order as topasout: all kbytesout, all kbytesin, then recvdrops
+        head.append("LAN,LAN Interfaces Statistics,"
+                    + ",".join(f"{a}/kbytesout" for a, _, _ in lan) + ","
+                    + ",".join(f"{a}/kbytesin" for a, _, _ in lan) + ","
+                    + ",".join(f"{a}/recvdrops" for a, _, _ in lan) + ",")
     out = list(head)
     for i in range(288):
         t = f"T{i + 1:04d}"
@@ -264,6 +270,11 @@ def nmon_day(host, day: datetime, *, ent, vp, lcpu, base, peak, runq_peak, comp,
             f"DISKBUSY,{t}," + ",".join(f"{min(99, b * load + rnd.uniform(0, 3)):.2f}"
                                        for _, b in disks) + ",",
         ]
+        if lan:
+            kb = [max(0.1, k * load * rnd.uniform(0.85, 1.0)) for _, k, _ in lan]
+            out.append(f"LAN,{t}," + ",".join(f"{k * 0.4:.2f}" for k in kb) + ","
+                       + ",".join(f"{k * 0.6:.2f}" for k in kb) + ","
+                       + ",".join(f"{(dp * load if load > 0.6 else 0):.2f}" for _, _, dp in lan) + ",")
     return "\n".join(out) + "\n"
 
 
@@ -346,13 +357,17 @@ def build(out: Path, days: int, now: datetime) -> list[Path]:
     perf = {
         "host-01": lambda d: dict(ent=1.0, vp=4, lcpu=16, base=0.2, peak=1.4, runq_peak=6,  # noqa: C408
                                   comp=62, pgsp=8, pageout=0, disks=[("hdisk0", 8),
-                                  ("hdisk1", 45), ("hdisk2", 20)]),
+                                  ("hdisk1", 45), ("hdisk2", 20)],
+                                  # ent1 (backup VLAN) drops received frames at busy hours
+                                  lan=[("ent0", 2400, 0), ("ent1", 9000, 1.5)]),
         "host-02": lambda d: dict(ent=0.75 if d >= 2 else 1.0, vp=2, lcpu=8, base=0.4,  # noqa: C408
                                   peak=2.0, runq_peak=30, comp=70, pgsp=12, pageout=0,
-                                  disks=[("hdisk0", 6), ("hdisk1", 55)]),
+                                  disks=[("hdisk0", 6), ("hdisk1", 55)],
+                                  lan=[("ent0", 38000, 0)]),
         "host-03": lambda d: dict(ent=2.0, vp=4, lcpu=16, base=0.5, peak=1.6, runq_peak=8,  # noqa: C408
                                   comp=93, pgsp=60 + 2 * (days - d), pageout=0.08,
-                                  disks=[("hdisk0", 10), ("hdisk1", 82), ("hdisk2", 76)]),
+                                  disks=[("hdisk0", 10), ("hdisk1", 82), ("hdisk2", 76)],
+                                  lan=[("ent0", 1200, 0)]),
     }
     for host, spec in perf.items():
         pdir = out / host / "perf"

@@ -34,10 +34,12 @@ a senior administrator and done on the HMC under change control. State the histo
 
 1. `aix_perf_findings(host=<host or omit>, days=7)`.
 2. `aix_perf_summary(host, days=7)`: per day avg, p95 and max for CPU busy, physc vs EC and VP,
-   run queue, computational memory, paging space used and page-outs, busiest disks.
+   run queue, computational memory, paging space used and page-outs, busiest disks, busiest
+   network adapters (KB/s in and out, received frames dropped).
 3. Estate questions: `aix_perf_top(metric=..., days=7)` with `physc_p95`, `physc_max`,
    `cpu_busy_p95`, `pct_time_over_entitlement`, `runq_p95`, `mem_comp_max`, `pgsp_used_max`,
-   `pgsp_pageout_p95` or `disk_busy_p95`.
+   `pgsp_pageout_p95`, `disk_busy_p95`, `net_kb_p95` (busiest adapter KB/s) or
+   `net_drops_day` (received frames dropped).
 
 History comes from AIX's own 5-minute recording (`topasrec -s 300`), converted once per day.
 **Missing recent days** usually mean the recorder stopped. Its inittab entry (`xmdaily`) has the
@@ -59,6 +61,7 @@ not be in it yet; then ask a human for the live commands in
 | `perf_computational_memory` (≥ 90%) | Working set close to real memory | Memory |
 | `perf_paging_space_used` (≥ 50%, high ≥ 80%) | Paging space filling | Memory; exhaustion risk |
 | `perf_disk_busy` (%busy p95 ≥ 70) | A disk busy most of the time | Disk |
+| `perf_net_recv_drops` (≥ 100 received frames dropped in a day, medium ≥ 10 000) | Adapter could not take frames in: receive buffers, a saturated link or a VLAN/SEA problem | Network |
 
 Flows with the exact decision order: [references/triage-flows.md](references/triage-flows.md).
 
@@ -70,6 +73,10 @@ Flows with the exact decision order: [references/triage-flows.md](references/tri
   > 100%: fine while the pool has spare capacity (SG24-7590 p.60); a problem when the pool is
   busy (frame-level contention, Power platform team).
 - %busy alone on a SAN LUN proves little; service time and queues decide (see the disk flow).
+- **Network:** the history gives throughput and received drops per adapter only. Link state,
+  speed, duplex and error counters are not collected: ask a human for `entstat -d entN`
+  (errors, "No Resource Errors", link status, media speed) and `netstat -v`. Throughput alone
+  cannot be judged without the link speed. Never quote figures that were not collected.
 
 ## Step 3: compare and correlate
 

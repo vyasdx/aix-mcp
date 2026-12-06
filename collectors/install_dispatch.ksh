@@ -44,7 +44,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 [[ -s $KEY ]] || { print "-k <public key file> is required"; exit 1; }
 [[ -n $FROM && $FROM == +([0-9A-Za-z.:,/*-]) ]] || { print "-f <management host list for from=\"...\"> is required"; exit 1; }
 egrep -q '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+) [A-Za-z0-9+/=]+' "$KEY" || { print "$KEY does not look like one OpenSSH public key"; exit 1; }
-whence -q sudo || { print "sudo not found (AIX Toolbox); install it or use the RBAC setup in docs/live-collection.md"; exit 1; }
+# not 'whence -q': it spins forever in ksh93 M-93t+ (AIX 7.2 TL5)
+whence sudo >/dev/null 2>&1 || { print "sudo not found (AIX Toolbox); install it or use the RBAC setup in docs/live-collection.md"; exit 1; }
 
 # 1. user: no password (key only), not in any admin group
 if ! lsuser "$U" >/dev/null 2>&1; then

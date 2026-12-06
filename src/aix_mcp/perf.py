@@ -47,6 +47,7 @@ class PerfDay:
     snapshots: int
     series: dict[str, list[float]] = field(default_factory=dict)       # metric -> values
     disk_busy: dict[str, list[float]] = field(default_factory=dict)    # hdisk -> %busy values
+    lan: dict[str, dict[str, list[float]]] = field(default_factory=dict)  # entN -> LAN column -> values
     times: list[str] = field(default_factory=list)                     # HH:MM per snapshot
 
 
@@ -116,6 +117,11 @@ def parse_nmon(text: str, host_hint: str = "") -> PerfDay:
         for name in (h.strip() for h in headers["DISKBUSY"]):
             if name.startswith("hdisk"):
                 day.disk_busy[name] = column("DISKBUSY", name) or []
+    if "LAN" in headers:  # per adapter: kbytesin/out and framesin/out per second, recvdrops
+        for name in (h.strip() for h in headers["LAN"]):
+            if "/" in name:
+                adapter, col = name.split("/", 1)
+                day.lan.setdefault(adapter, {})[col] = column("LAN", name) or []
     if "cpu_idle_pct" in day.series:
         day.series["cpu_busy_pct"] = [100 - v for v in day.series["cpu_idle_pct"]]
     return day
@@ -145,7 +151,22 @@ def stats(vals: list[float]) -> dict[str, float | None]:
     return {"avg": round(sum(v) / len(v), 2), "p95": pct(v, 95), "max": round(max(v), 2)}
 
 
-def summarise(day: PerfDay, top_disks: int = 3) -> dict[str, Any]:
+def _adapters(day: PerfDay, top: int) -> list[dict[str, Any]]:
+    """Busiest network adapters by KB/s in + out (p95). Drops are a per-second rate in the
+    recording; recv_drops_day estimates the day's total from rate x interval."""
+    out = []
+    for name, cols in day.lan.items():
+        kin, kout = cols.get("kbytesin", []), cols.get("kbytesout", [])
+        total = [a + b for a, b in zip(kin, kout)] if kin and kout else (kin or kout)
+        drops = cols.get("recvdrops", [])
+        dsum = sum(_clean(drops)) * (day.interval_s or 300) if drops else None
+        out.append({"adapter": name, "kb_in_per_s": stats(kin), "kb_out_per_s": stats(kout),
+                    "kb_total_per_s": stats(total), "recv_drops_per_s": stats(drops),
+                    "recv_drops_day": round(dsum) if dsum is not None else None})
+    return sorted(out, key=lambda a: -(a["kb_total_per_s"]["p95"] or 0))[:top]
+
+
+def summarise(day: PerfDay, top_disks: int = 3, top_adapters: int = 4) -> dict[str, Any]:
     s = {m: stats(v) for m, v in day.series.items()}
     ent = s.get("entitled", {}).get("max")
     vcpu = s.get("vcpus", {}).get("max")
@@ -184,6 +205,7 @@ def summarise(day: PerfDay, top_disks: int = 3) -> dict[str, Any]:
         "pgsp_used_pct": s.get("pgsp_used_pct"),
         "pgsp_pageout_per_s": s.get("pgsp_pageout"),
         "busiest_disks": [{"disk": d, **st} for d, st in disks],
+        "busiest_adapters": _adapters(day, top_adapters),
     }
 
 
@@ -231,4 +253,11 @@ def perf_findings(summary: dict[str, Any]) -> list[dict[str, Any]]:
         if dk.get("p95") is not None and dk["p95"] >= 70:
             add("perf_disk_busy", "medium", dk["disk"], f"{dk['disk']} %busy p95 {dk['p95']}",
                 {"disk_busy": dk})
+    for na in summary.get("busiest_adapters", []):
+        n = na.get("recv_drops_day")
+        if n is not None and n >= 100:
+            add("perf_net_recv_drops", "medium" if n >= 10000 else "low", na["adapter"],
+                f"{na['adapter']} dropped about {n} received frames (peak "
+                f"{na['recv_drops_per_s']['max']}/s): check receive buffers and the link",
+                {"adapter": na})
     return out

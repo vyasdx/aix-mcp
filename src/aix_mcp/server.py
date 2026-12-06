@@ -449,8 +449,9 @@ def build_server(evidence_dir: str | Path, audit_log_path: str | None = None,
     def aix_perf_summary(ctx: Context, host: str, days: int = 7, limit: int = DEFAULT_LIMIT,
                          cursor: str | None = None) -> PerfPage:
         """Daily performance summary for one host from its 5-minute history: CPU busy,
-        physc against entitlement and virtual CPUs, run queue, memory, paging space and
-        the busiest disks (avg, p95, max per day). Oldest day first."""
+        physc against entitlement and virtual CPUs, run queue, memory, paging space, the
+        busiest disks and the busiest network adapters (KB/s in and out, received frames
+        dropped) (avg, p95, max per day). Oldest day first."""
         args = {"host": host, "days": days, "limit": limit}
 
         def go():
@@ -464,7 +465,9 @@ def build_server(evidence_dir: str | Path, audit_log_path: str | None = None,
         """Rank every host by one performance metric over the last `days` days (each
         host's worst day), highest first. E.g. physc_p95 for CPU-hungry LPARs,
         pct_time_over_entitlement for LPARs living on borrowed capacity,
-        pgsp_used_max for memory pressure."""
+        pgsp_used_max for memory pressure, disk_busy_p95 for busy disks, net_kb_p95 for
+        network throughput (busiest adapter, KB/s) and net_drops_day for received frames
+        dropped."""
         args = {"metric": metric, "days": days, "limit": limit}
         names = {"physc": "physc", "cpu_busy": "cpu_busy_pct", "runq": "runq",
                  "mem_comp": "mem_comp_pct", "pgsp_used": "pgsp_used_pct",
@@ -475,6 +478,14 @@ def build_server(evidence_dir: str | Path, audit_log_path: str | None = None,
                 return d.get("pct_time_over_entitlement")
             if metric == "disk_busy_p95":
                 vals = [x["p95"] for x in d.get("busiest_disks", []) if x.get("p95") is not None]
+                return max(vals) if vals else None
+            if metric == "net_kb_p95":
+                vals = [x["kb_total_per_s"]["p95"] for x in d.get("busiest_adapters", [])
+                        if x["kb_total_per_s"].get("p95") is not None]
+                return max(vals) if vals else None
+            if metric == "net_drops_day":
+                vals = [x["recv_drops_day"] for x in d.get("busiest_adapters", [])
+                        if x.get("recv_drops_day") is not None]
                 return max(vals) if vals else None
             name, stat = metric.rsplit("_", 1)
             return (d.get(names[name]) or {}).get(stat)

@@ -35,3 +35,30 @@ def test_missing_sections_are_tolerated():
     day = parse_nmon("AAA,host,h1,\nZZZZ,T0001,00:00:00,01-Jan-2026,\n")
     s = summarise(day)
     assert s["physc"] is None and s["busiest_disks"] == [] and perf_findings(s) == []
+
+
+LAN_DAY = """AAA,host,h9,
+AAA,interval,300,
+LAN,LAN Interfaces Statistics,ent0/kbytesout,ent1/kbytesout,ent0/kbytesin,ent1/kbytesin,ent0/recvdrops,ent1/recvdrops,
+ZZZZ,T0001,10:00:00,02-Dec-2026,
+ZZZZ,T0002,10:05:00,02-Dec-2026,
+ZZZZ,T0003,10:10:00,02-Dec-2026,
+LAN,T0001,100.0,1.0,300.0,2.0,0.00,0.00,
+LAN,T0002,120.0,1.0,280.0,2.0,0.50,0.00,
+LAN,T0003,500.0,1.0,900.0,2.0,0.10,0.00,
+"""
+
+
+def test_lan_adapters_and_drops():
+    s = summarise(parse_nmon(LAN_DAY))
+    top = s["busiest_adapters"][0]
+    assert top["adapter"] == "ent0" and s["busiest_adapters"][1]["adapter"] == "ent1"
+    assert top["kb_total_per_s"]["max"] == 1400.0 and top["kb_in_per_s"]["max"] == 900.0
+    assert top["recv_drops_day"] == 180                   # (0 + 0.5 + 0.1) per s x 300 s
+    assert s["busiest_adapters"][1]["recv_drops_day"] == 0
+    f = [x for x in perf_findings(s) if x["id"] == "perf_net_recv_drops"]
+    assert len(f) == 1 and f[0]["subject"] == "ent0" and f[0]["severity"] == "low"
+
+
+def test_no_lan_section_means_no_adapters():
+    assert summarise(parse_nmon_file(DAY))["busiest_adapters"] == []
