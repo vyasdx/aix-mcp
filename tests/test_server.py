@@ -16,7 +16,7 @@ TRACE = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 TOOLS = {"aix_list_hosts", "aix_lpar_identity", "aix_findings", "aix_path_health",
          "aix_missing_checks", "aix_host_storage", "aix_perf_summary", "aix_perf_top",
          "aix_perf_findings", "aix_collection_status", "aix_host_health", "aix_changes",
-         "aix_inventory", "aix_network"}
+         "aix_inventory", "aix_network", "hmc_frames", "hmc_lpars", "hmc_serviceable_events"}
 
 
 def _sc(result):

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **HMC tools (EXPERIMENTAL, branch hmc-synthetic, not on main).** For estates that IBM PAO
+  cannot serve. HMC evidence is `<hmc>_hmc_<UTC>.hk` (own extension, so the AIX tools never
+  read it as a host) with records S (frame, firmware installed/activated/accepted), R (LPAR),
+  W (serviceable event), Z (current SRC), mirroring list-only HMC commands. Three tools:
+  `hmc_frames` (with findings `hmc_frame_state`, `hmc_firmware_not_accepted`,
+  `hmc_firmware_behind`, `hmc_open_serviceable_event`, `hmc_lpar_state`), `hmc_lpars` (joined
+  to aix-mcp hosts on frame serial + partition id) and `hmc_serviceable_events`. New skill
+  aix-hmc-check. The layout is [ASSUMED] until tested on a real HMC; the demo estate writes a
+  synthetic HMC (hmc-01, synthetic SRCs) consistent with its AIX hosts. No HMC collector yet.
 - **Network state (collector 0.5).** The host collector runs `entstat -d` on each available
   `entN` and `netstat -in` (both added to its allowlist). New records `E` (adapter: link or LAN
   state, speed, transmit/receive errors and drops, CRC, No Resource, hypervisor send/receive

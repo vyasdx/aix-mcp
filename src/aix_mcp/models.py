@@ -265,6 +265,75 @@ class HostNetwork(Evidenced):
     note: str | None = Field(default=None, description="E.g. why no network records exist")
 
 
+class HmcEvidenced(BaseModel):
+    hmc: str
+    collected_at: str
+    evidence_age_hours: float | None
+
+
+class HmcFrame(HmcEvidenced):
+    frame: str
+    type_model: str | None
+    serial: str | None
+    state: str | None = Field(description="Operating, Standby, Error, No Connection, ...")
+    fw_installed: str | None
+    fw_activated: str | None = Field(description="Firmware the frame runs now")
+    fw_accepted: str | None = Field(description="Permanent side; differs from activated until accepted")
+
+
+class HmcLpar(HmcEvidenced):
+    frame: str
+    lpar: str
+    lpar_id: int | None
+    env: str | None = Field(description="aixlinux, vioserver, os400")
+    state: str | None
+    os_version: str | None
+    curr_profile: str | None
+    proc_mode: str | None
+    entitled: float | None
+    vcpus: int | None
+    mem_mb: int | None
+    aix_host: str | None = Field(description="aix-mcp host matched on serial + partition id, if any")
+
+
+class HmcEvent(HmcEvidenced):
+    problem_num: str | None
+    frame: str
+    refcode: str | None = Field(description="SRC / reference code")
+    status: str | None = Field(description="Open or Closed")
+    created: str | None
+    last_reported: str | None
+    text: str | None
+    fru: str | None
+    lpar: str | None
+
+
+class HmcFinding(HmcEvidenced):
+    frame: str
+    id: str = Field(description="hmc_open_serviceable_event, hmc_frame_state, hmc_firmware_not_accepted, "
+                                "hmc_firmware_behind, hmc_lpar_state")
+    severity: Severity
+    subject: str
+    summary: str
+    evidence: dict[str, Any]
+
+
+class HmcFramesPage(Page):
+    experimental: str = Field(default="HMC tools are EXPERIMENTAL: layout [ASSUMED] until tested on a real HMC")
+    items: list[HmcFrame]
+    findings: list[HmcFinding]
+
+
+class HmcLparsPage(Page):
+    experimental: str = Field(default="HMC tools are EXPERIMENTAL: layout [ASSUMED] until tested on a real HMC")
+    items: list[HmcLpar]
+
+
+class HmcEventsPage(Page):
+    experimental: str = Field(default="HMC tools are EXPERIMENTAL: layout [ASSUMED] until tested on a real HMC")
+    items: list[HmcEvent]
+
+
 class CollectionStatus(BaseModel):
     host: str
     status: Literal["red", "amber", "green"] = Field(

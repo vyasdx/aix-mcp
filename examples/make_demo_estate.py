@@ -304,6 +304,41 @@ def nmon_day(host, day: datetime, *, ent, vp, lcpu, base, peak, runq_peak, comp,
     return "\n".join(out) + "\n"
 
 
+# ---------------------------------------------------------------- HMC (EXPERIMENTAL, synthetic)
+
+def hmc_run(at: datetime) -> str:
+    """One synthetic HMC collection in the .hk layout of aix_mcp.hmc ([ASSUMED] until tested on
+    a real HMC). SRCs are synthetic (SYN) on purpose: they are not real IBM reference codes."""
+    d = lambda h: (at - timedelta(hours=h)).strftime("%m/%d/%Y %H:%M:%S")  # noqa: E731
+    lines = [f"H|hmc|hmc-01", f"H|collected_at|{ts(at)}", "H|hmc_version|V10R3 M1060 (synthetic)",
+             "H|collector|aix-mcp hmc (synthetic)", "H|version|0.1"]
+    for c, cmd in (("frames", "lssyscfg -r sys -F name,type_model,serial_num,state"),
+                   ("firmware", "lslic -m <sys> -t sys"), ("lpars", "lssyscfg -r lpar -m <sys>"),
+                   ("proc_mem", "lshwres -r proc|mem -m <sys> --level lpar"),
+                   ("events", "lssvcevents -t hardware -d 7"), ("refcodes", "lsrefcode -r lpar -m <sys>")):
+        lines.append(f"C|{c}|OK|0.800|0|-|{cmd}")
+    lines += [
+        "S|SYN0001|9105-42A|SYN0001|Operating|FW1060.51|FW1060.51|FW1060.51",
+        # SYN0002 activated FW1060.60 but has not accepted it (host-03's lsmcode shows the same)
+        "S|SYN0002|9105-42A|SYN0002|Operating|FW1060.60|FW1060.60|FW1060.51",
+        "R|SYN0001|vios-01|1|vioserver|Running|VIOS 4.1.0.10|default|shared|1.0|2|8192",
+        "R|SYN0001|vios-02|2|vioserver|Running|VIOS 4.1.0.00|default|shared|1.0|2|8192",
+        "R|SYN0001|host-01|5|aixlinux|Running|AIX 7.3 7300-04-01-2546|normal|shared|1.0|4|16384",
+        "R|SYN0001|host-02|6|aixlinux|Running|AIX 7.3 7300-04-01-2546|normal|shared|1.0|2|16384",
+        # host-07 is shut down: that is why vios-01 vfchost2 is NOT_LOGGED_IN
+        "R|SYN0001|host-07|7|aixlinux|Not Activated|AIX 7.2 7200-05-09-2446|normal|shared|0.5|2|8192",
+        # host-08 runs but has no aix-mcp collector yet: a coverage gap
+        "R|SYN0001|host-08|8|aixlinux|Running|AIX 7.3 7300-03-02-2520|normal|shared|0.5|2|8192",
+        "R|SYN0002|host-03|3|aixlinux|Running|AIX 7.3 7300-02-02-2420|normal|shared|2.0|4|16384",
+        f"W|0000100231|SYN0001|B7SYN012|Open|{d(30)}|{d(2)}|PCIe adapter port reported link errors"
+        "|FC adapter, slot P1-C2 (vios-01 fcs1)|vios-01",
+        f"W|0000100235|SYN0002|11SYN002|Open|{d(14)}|{d(14)}|Power supply redundancy lost|Power supply E1|-",
+        f"W|0000100198|SYN0002|B1SYN003|Closed|{d(120)}|{d(118)}|Service processor reset and recovered|-|-",
+        f"Z|SYN0001|host-07|00000000|{d(26)}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 # ---------------------------------------------------------------- the estate
 
 def build(out: Path, days: int, now: datetime) -> list[Path]:
@@ -414,6 +449,13 @@ def build(out: Path, days: int, now: datetime) -> list[Path]:
             p.write_text(nmon_day(host, day, seed=sum(map(ord, host)) * 100 + d, **spec(d)),
                          encoding="utf-8", newline="\n")
             written.append(p)
+    hdir = out / "hmc-01"
+    hdir.mkdir(parents=True, exist_ok=True)
+    for old in hdir.glob("hmc-01_hmc_*.hk"):
+        old.unlink()
+    hp = hdir / f"hmc-01_hmc_{ts(now_run)}.hk"
+    hp.write_text(hmc_run(now_run), encoding="utf-8", newline="\n")
+    written.append(hp)
     return written
 
 

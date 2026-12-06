@@ -172,6 +172,7 @@ Then ask: *"Which disks are running on fewer paths than they should?"* or *"Was 
 | `aix_host_storage` | Full evidence for one host, limited to the sections you ask for | host |
 | `aix_perf_summary` | How a host looked each day: CPU busy, physc against entitlement and VPs, run queue, memory, paging, busiest disks and busiest network adapters (avg, p95, max) | host |
 | `aix_perf_top` | The top LPARs by one metric, e.g. physc p95, time over entitlement, paging space, disk busy or network KB/s and dropped frames | estate |
+| `hmc_frames`, `hmc_lpars`, `hmc_serviceable_events` | **Experimental (branch hmc-synthetic):** frames, firmware, LPARs joined to aix-mcp hosts, open serviceable events from HMC evidence, for estates without IBM PAO. Tested on synthetic data only | frame |
 | `aix_network` | Network state now: each Ethernet adapter (link, speed, errors, drops, CRC, No Resource, VLAN, SEA state on a VIOS) and each interface, with findings | host |
 | `aix_perf_findings` | CPU at the VP ceiling, run queue, paging I/O, %comp, busy disks, and very low use (a rightsizing hint) | host or estate |
 | `aix_collection_status` | Did we get good data from each host? Red, amber, green, with reasons | host or estate |

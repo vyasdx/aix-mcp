@@ -34,6 +34,7 @@ from mcp.types import ToolAnnotations
 from . import __version__
 from .changes import host_changes
 from .findings import SEVERITY_ORDER, all_findings, network_findings
+from .hmc import aix_join, hmc_findings, load_hmc_dir
 from .inventory import build_inventory, frame_names, mapped_without_evidence
 from .models import (
     Change,
@@ -46,6 +47,13 @@ from .models import (
     Finding,
     FindingsPage,
     HealthPage,
+    HmcEvent,
+    HmcEventsPage,
+    HmcFinding,
+    HmcFrame,
+    HmcFramesPage,
+    HmcLpar,
+    HmcLparsPage,
     HostHealth,
     HostInfo,
     HostNetwork,
@@ -172,6 +180,7 @@ class Evidence:
         self._perf: dict[str, list[dict[str, Any]]] = {}
         self._history: dict[str, list[tuple[str, Path]]] = {}
         self._cache: dict[tuple[str, Path], Collection] = {}
+        self._hmcs: dict[str, Any] = {}
 
     def _files(self, *suffixes: str) -> list[Path]:
         # never walks history/ folders: older runs are read only by aix_changes
@@ -180,7 +189,7 @@ class Evidence:
     def _current_stamp(self) -> tuple[int, float]:
         # a collection always writes a new current file before it moves the old one to
         # history/, so this stamp also changes when the history does
-        files = self._files(".kh", ".nmon.csv", ".nmon")
+        files = self._files(".kh", ".hk", ".nmon.csv", ".nmon")
         return len(files), max((f.stat().st_mtime for f in files), default=0.0)
 
     def _refresh(self) -> None:
@@ -189,6 +198,7 @@ class Evidence:
             return
         self._hosts = load_dir(self.directory) if self.directory.is_dir() else {}
         self._history = history_index(self.directory) if self.directory.is_dir() else {}
+        self._hmcs = load_hmc_dir(self.directory) if self.directory.is_dir() else {}
         self._cache = {}
         perf: dict[str, dict[str, dict[str, Any]]] = {}
         for p in self._files(".nmon.csv", ".nmon"):
@@ -221,6 +231,10 @@ class Evidence:
                 raise ValueError(f"no performance history for host {host!r}")
             return {host: self._perf[host][-days:]}
         return {h: v[-days:] for h, v in sorted(self._perf.items())}
+
+    def hmcs(self) -> dict[str, Any]:
+        self._refresh()
+        return self._hmcs
 
     def history(self, host: str) -> list[tuple[str, Path]]:
         self._refresh()
@@ -473,6 +487,70 @@ def build_server(evidence_dir: str | Path, audit_log_path: str | None = None,
                                adapters=adapters, interfaces=interfaces,
                                findings=[Finding(**f) for f in network_findings(col)], note=note)
         return run(ctx, "aix_network", args, go)
+
+    def _hmc_cols(frame: str | None):
+        cols = sorted(ev.hmcs().values(), key=lambda c: c.hmc)
+        if not cols:
+            raise ValueError("no HMC evidence (*.hk) in the evidence directory")
+        return cols
+
+    def _hmc_base(c) -> dict[str, Any]:
+        return {"hmc": c.hmc, "collected_at": c.collected_at, "evidence_age_hours": _age_hours(c.collected_at)}
+
+    @mcp.tool(annotations=READ_ONLY)
+    def hmc_frames(ctx: Context, frame: str | None = None) -> HmcFramesPage:
+        """EXPERIMENTAL. Managed systems (frames) from HMC evidence: model, serial, state and
+        system firmware (installed, activated, accepted), with frame findings: state not
+        Operating, firmware activated but not accepted, older than the estate's newest level,
+        open serviceable events. For estates without IBM PAO (HMC below 11.2.1120.0)."""
+        args = {"frame": frame}
+
+        def go():
+            items, finds = [], []
+            for c in _hmc_cols(frame):
+                items += [HmcFrame(**_hmc_base(c), **f) for f in c.get("S") if not frame or f["frame"] == frame]
+                finds += [HmcFinding(**{k: v for k, v in f.items() if k not in ("hmc", "collected_at")},
+                                     **_hmc_base(c)) for f in hmc_findings(c) if not frame or f["frame"] == frame]
+            return HmcFramesPage(total=len(items), returned=len(items), next_cursor=None,
+                                 hosts_considered=len(items), items=items, findings=finds)
+        return run(ctx, "hmc_frames", args, go)
+
+    @mcp.tool(annotations=READ_ONLY)
+    def hmc_lpars(ctx: Context, frame: str | None = None, limit: int = DEFAULT_LIMIT,
+                  cursor: str | None = None) -> HmcLparsPage:
+        """EXPERIMENTAL. LPARs and VIOS per frame from HMC evidence: id, state, OS level,
+        profile, processor mode, entitlement, virtual CPUs, memory, and the matching aix-mcp
+        host (joined on frame serial + partition id). Shows LPARs aix-mcp does not collect."""
+        args = {"frame": frame, "limit": limit}
+
+        def go():
+            idents = [c.identity() for c in ev.select(None)]
+            items = []
+            for c in _hmc_cols(frame):
+                join = aix_join(c.get("S"), idents)
+                items += [HmcLpar(**_hmc_base(c), **r, aix_host=join.get((r["frame"], r["lpar_id"])))
+                          for r in c.get("R") if not frame or r["frame"] == frame]
+            return paged(HmcLparsPage, items, "hmc_lpars", args, limit, cursor, len(items))
+        return run(ctx, "hmc_lpars", args, go)
+
+    @mcp.tool(annotations=READ_ONLY)
+    def hmc_serviceable_events(ctx: Context, frame: str | None = None, status: str = "open",
+                               limit: int = DEFAULT_LIMIT, cursor: str | None = None) -> HmcEventsPage:
+        """EXPERIMENTAL. Hardware serviceable events from HMC evidence (lssvcevents -t hardware,
+        last 7 days): problem number, SRC, status, first and last reported, text, FRU, LPAR.
+        status: open (default), closed or all. Never opens or closes events."""
+        if status not in ("open", "closed", "all"):
+            raise ValueError("status must be open, closed or all")
+        args = {"frame": frame, "status": status, "limit": limit}
+
+        def go():
+            items = []
+            for c in _hmc_cols(frame):
+                items += [HmcEvent(**_hmc_base(c), **w) for w in c.get("W")
+                          if (not frame or w["frame"] == frame)
+                          and (status == "all" or str(w["status"]).lower() == status)]
+            return paged(HmcEventsPage, items, "hmc_serviceable_events", args, limit, cursor, len(items))
+        return run(ctx, "hmc_serviceable_events", args, go)
 
     @mcp.tool(annotations=READ_ONLY)
     def aix_perf_summary(ctx: Context, host: str, days: int = 7, limit: int = DEFAULT_LIMIT,

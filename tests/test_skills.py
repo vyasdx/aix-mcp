@@ -9,11 +9,12 @@ ROOT = Path(__file__).resolve().parent.parent
 SKILLS = ROOT / "skills"
 SKILL_DIRS = sorted(p for p in SKILLS.iterdir() if (p / "SKILL.md").is_file())
 SERVER = (ROOT / "src" / "aix_mcp" / "server.py").read_text(encoding="utf-8")
-TOOLS = set(re.findall(r"def (aix_\w+)\(", SERVER))
+TOOLS = set(re.findall(r"def ((?:aix|hmc)_\w+)\(", SERVER))
 FINDINGS = set(re.findall(
     r'"((?:perf_)?[a-z_]+)"',
     (ROOT / "src" / "aix_mcp" / "findings.py").read_text(encoding="utf-8")
-    + (ROOT / "src" / "aix_mcp" / "perf.py").read_text(encoding="utf-8"),
+    + (ROOT / "src" / "aix_mcp" / "perf.py").read_text(encoding="utf-8")
+    + (ROOT / "src" / "aix_mcp" / "hmc.py").read_text(encoding="utf-8"),
 ))
 
 
@@ -29,7 +30,7 @@ def _front_matter(text: str) -> dict[str, str]:
 
 def test_there_are_skills():
     assert len(SKILL_DIRS) >= 6
-    assert len(TOOLS) == 14
+    assert len(TOOLS) == 17   # 14 aix_* + 3 experimental hmc_*
 
 
 @pytest.mark.parametrize("d", SKILL_DIRS, ids=lambda d: d.name)
@@ -44,7 +45,7 @@ def test_front_matter(d):
 def test_tool_and_finding_names_exist(d):
     for f in d.rglob("*.md"):
         text = f.read_text(encoding="utf-8")
-        for tool in set(re.findall(r"\baix_[a-z_]+(?=\()", text)):
+        for tool in set(re.findall(r"\b(?:aix|hmc)_[a-z_]+(?=\()", text)):
             assert tool in TOOLS, f"{f.name}: unknown tool {tool}"
         for fid in set(re.findall(r"`((?:perf|path|too|hcheck|concurrent|disk|fc|dyntrk|vfchost|npiv|filesystem|check)_?[a-z_]*)`", text)):
             if fid in ("fc_err_recov", "dyntrk") or "_" not in fid:
